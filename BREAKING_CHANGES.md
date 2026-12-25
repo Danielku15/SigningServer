@@ -6,3 +6,9 @@ This document tries to list out breaking changes between versions
 
 * Certificates now can have a name attached for logging and reporting purposes via `CertificateName`, this should be set for all certificates.
 * Previously certificates had only one username+password pair to be selected. For more fine-grained access control and auditing purposes, every certificate defines now the credentials in a `Credentials` list in the configuration.
+* `.exe`, `.dll`, `.sys` and `.arx` files are now signed without the Windows APIs. The signatures are the same as before, with these differences:
+    * Files count as already signed if they have a signature for their current content. Windows is not asked anymore whether it trusts the certificate. Files with an expired or incomplete certificate chain, which were signed again without asking before, now need the request to overwrite the signature.
+    * Signing fails if the private key does not belong to the certificate. Previously this resulted in an invalid signature.
+    * If no timestamp can be obtained, the file is left unsigned.
+    * ECDSA certificates can be used. Previously the signatures were invalid.
+    * DSA certificates are not supported anymore.

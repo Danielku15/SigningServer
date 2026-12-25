@@ -1,6 +1,7 @@
 ﻿using System;
 using Microsoft.Extensions.Logging;
 using SigningServer.Android;
+using SigningServer.Authenticode;
 using SigningServer.ClickOnce;
 using SigningServer.Core;
 using SigningServer.MsSign;
@@ -13,7 +14,8 @@ public class DefaultSigningToolProvider : EnumerableSigningToolProvider
     public DefaultSigningToolProvider(ILoggerFactory loggerFactory)
         : base(new ISigningTool[]
             {
-                new PortableExecutableSigningTool(loggerFactory.CreateLogger<PortableExecutableSigningTool>()),
+                new AuthenticodeSigningTool(loggerFactory.CreateLogger<AuthenticodeSigningTool>()),
+                new NativeSigningTool(loggerFactory.CreateLogger<NativeSigningTool>()),
                 new AndroidApkSigningTool(), 
                 new JarSigningTool(),
                 new AppxSigningTool(loggerFactory.CreateLogger<AppxSigningTool>()),

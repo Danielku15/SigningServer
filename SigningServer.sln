@@ -45,6 +45,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SigningServer.ClientCore", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SigningServer.Dtos", "SigningServer.Dtos\SigningServer.Dtos.csproj", "{D6D2429C-60A4-4F51-8A42-F2A643B0B5EB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SigningServer.Authenticode", "SigningServer.Authenticode\SigningServer.Authenticode.csproj", "{0E0B6D0E-3B0B-4B8C-9C43-5E2A8D6A7C11}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SigningServer.Authenticode.Tests", "SigningServer.Authenticode.Tests\SigningServer.Authenticode.Tests.csproj", "{B7C6A3F4-52D1-4F0B-8E8E-9A1D3C5B7E22}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -115,6 +119,14 @@ Global
 		{D6D2429C-60A4-4F51-8A42-F2A643B0B5EB}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D6D2429C-60A4-4F51-8A42-F2A643B0B5EB}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D6D2429C-60A4-4F51-8A42-F2A643B0B5EB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0E0B6D0E-3B0B-4B8C-9C43-5E2A8D6A7C11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0E0B6D0E-3B0B-4B8C-9C43-5E2A8D6A7C11}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0E0B6D0E-3B0B-4B8C-9C43-5E2A8D6A7C11}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0E0B6D0E-3B0B-4B8C-9C43-5E2A8D6A7C11}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B7C6A3F4-52D1-4F0B-8E8E-9A1D3C5B7E22}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7C6A3F4-52D1-4F0B-8E8E-9A1D3C5B7E22}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7C6A3F4-52D1-4F0B-8E8E-9A1D3C5B7E22}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B7C6A3F4-52D1-4F0B-8E8E-9A1D3C5B7E22}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

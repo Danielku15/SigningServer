@@ -1,0 +1,139 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using SigningServer.Authenticode.Formats;
+using SigningServer.Authenticode.Signatures;
+using SigningServer.Authenticode.Timestamps;
+using SigningServer.Core;
+
+namespace SigningServer.Authenticode;
+
+/// <summary>
+/// Signs Windows file formats with Authenticode signatures.
+/// </summary>
+public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : ISigningTool
+{
+    private static readonly PortableExecutableFormat PortableExecutable = new();
+
+    private static readonly Dictionary<string, IAuthenticodeFormat> Formats =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            [".exe"] = PortableExecutable,
+            [".dll"] = PortableExecutable,
+            [".sys"] = PortableExecutable,
+            [".arx"] = PortableExecutable
+        };
+
+    private static readonly HashAlgorithmName[] HashAlgorithms =
+    [
+        HashAlgorithmName.SHA1, HashAlgorithmName.MD5, HashAlgorithmName.SHA256, HashAlgorithmName.SHA384, HashAlgorithmName.SHA512
+    ];
+
+    private static readonly HttpClient TimestampClient = new() { Timeout = TimeSpan.FromSeconds(30) };
+
+    /// <inheritdoc />
+    public string FormatName => "Windows Portable Executables (PE)";
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> SupportedFileExtensions => Formats.Keys.ToArray();
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> SupportedHashAlgorithms => HashAlgorithms.Select(a => a.Name!).ToArray();
+
+    /// <inheritdoc />
+    public bool IsFileSupported(string fileName) => Formats.ContainsKey(Path.GetExtension(fileName));
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A file whose content was changed after signing is not considered signed.
+    /// </remarks>
+    public ValueTask<bool> IsFileSignedAsync(string inputFileName, CancellationToken cancellationToken)
+    {
+        using var file = File.OpenRead(inputFileName);
+        try
+        {
+            return ValueTask.FromResult(GetFormat(inputFileName).IsSigned(file));
+        }
+        catch (Exception e) when (e is InvalidDataException or CryptographicException)
+        {
+            logger.LogDebug(e, "File {File} has no valid signature", inputFileName);
+            return ValueTask.FromResult(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<SignFileResponse> SignFileAsync(SignFileRequest signFileRequest,
+        CancellationToken cancellationToken)
+    {
+        var path = signFileRequest.InputFilePath;
+        var isSigned = await IsFileSignedAsync(path, cancellationToken);
+        if (isSigned && !signFileRequest.OverwriteSignature)
+        {
+            logger.LogTrace("File {File} is already signed, abort signing", path);
+            return SignFileResponse.FileAlreadySignedError;
+        }
+
+        try
+        {
+            var signer = await CreateSignerAsync(signFileRequest);
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            await GetFormat(path).SignAsync(file, signer, cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e, "Signing of {File} failed", path);
+            return new SignFileResponse(SignFileResponseStatus.FileNotSignedError, e.Message, null);
+        }
+
+        logger.LogTrace("File {File} successfully signed", path);
+        return new SignFileResponse(
+            isSigned ? SignFileResponseStatus.FileResigned : SignFileResponseStatus.FileSigned,
+            string.Empty,
+            [new SignFileResponseFileInfo(signFileRequest.OriginalFileName, path)]);
+    }
+
+    /// <summary>
+    /// Removes the signature of the file, if there is one.
+    /// </summary>
+    public void UnsignFile(string fileName)
+    {
+        using var file = new FileStream(fileName, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        GetFormat(fileName).RemoveSignature(file);
+    }
+
+    private async Task<AuthenticodeSigner> CreateSignerAsync(SignFileRequest request)
+    {
+        var certificate = await request.Certificate.Value;
+        var privateKey = await request.PrivateKey.Value;
+        var hashAlgorithm = HashAlgorithms.FirstOrDefault(
+            a => string.Equals(a.Name, request.HashAlgorithm, StringComparison.OrdinalIgnoreCase), HashAlgorithmName.SHA256);
+        return new AuthenticodeSigner(certificate, privateKey, hashAlgorithm)
+        {
+            AdditionalCertificates = CertificateChain.GetIssuers(certificate, logger),
+            TimestampServer = CreateTimestampServer(request.TimestampServer, hashAlgorithm)
+        };
+    }
+
+    /// <summary>
+    /// The older protocol is used for SHA-1 signatures, because systems which need them might not know RFC 3161.
+    /// </summary>
+    private static ITimestampServer? CreateTimestampServer(string? address, HashAlgorithmName hashAlgorithm)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return null;
+        }
+
+        return hashAlgorithm == HashAlgorithmName.SHA1
+            ? new AuthenticodeTimestampServer(TimestampClient, new Uri(address))
+            : new Rfc3161TimestampServer(TimestampClient, new Uri(address));
+    }
+
+    private static IAuthenticodeFormat GetFormat(string fileName) => Formats[Path.GetExtension(fileName)];
+}

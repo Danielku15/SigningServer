@@ -1,0 +1,47 @@
+# Where the knowledge in the code comes from
+
+Every format rule in `SigningServer.Authenticode` and a public source for it. Purpose: show that nothing in the code depends on confidential information.
+
+- **M**: Microsoft document, SDK header or openly licensed Microsoft/.NET code, or a standard (RFC, ITU, ECMA, W3C, PKWARE)
+- **P**: not documented by Microsoft, but publicly known: visible in any file signed with Microsoft's tools and published by independent projects
+- **T**: own test on Windows with Microsoft's public tools
+
+This is a statement about the *knowledge*, not about how the code was developed: the original DLLs were analysed as well.
+Links are pinned. This table is the index; the full description of each rule with all its sources is in the specification:
+[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md).
+
+Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8ea6f52106845d7/src/` (MIT) ·
+**FCS** `github.com/Genbox/FastCodeSign/blob/c2e4aacb35ef0f53c64b4cd82b88a2d4dd937d82/Src/` (MIT) ·
+**WINE** `github.com/wine-mirror/wine/blob/4b6832c74120862389b8a273a68a00efd1fbc288/dlls/` (LGPL, forbids disassembly) ·
+**AUTHPE** [Windows Authenticode PE Signature Format](http://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+
+## Signature and timestamps
+
+| Code | Rule | Class | Source |
+|---|---|---|---|
+| `AuthenticodeSigner` | SignedData version 1, one signer, issuer and serial, contentType and messageDigest | M | AUTHPE; RFC 2315 7, 9; RFC 2985 5.3 |
+| same | Digest covers the content without tag and length | M | RFC 2315 9.3 |
+| same | Certificates and attributes in DER SET OF order; attributes signed as `SET OF` | M | X.690 11.6; RFC 2315 9.3 |
+| same | SpcSpOpusInfo and SpcStatementType can be left out | T | own test |
+| same | RSA PKCS#1 with rsaEncryption; ECDSA as DER | M | AUTHPE; RFC 5753, dotnet/runtime `CmsSignature.ECDsa.cs` |
+| same | id-ecPublicKey with NULL | P, T | FCS `FastCodeSign/Internal/WinPe/AuthenticodeCms.cs#L250`; own test |
+| same | Expired certificates are refused | M, T | AUTHPE, Certificate Processing; own test |
+| `CertificateChain` | Intermediate certificates are needed, the root is allowed | M, T | AUTHPE; own test |
+| `SpcIndirectDataContent` | Structure; `value` without the tag printed in AUTHPE | M | AUTHPE; ARC `Microsoft.DotNet.Build.Tasks.FileCatalog/CatalogMemberEncoder.cs` (`WriteSpcIndirectDataAttribute`) |
+| `Rfc3161TimestampServer` | Request, answer checks, attribute 1.3.6.1.4.1.311.3.3.1 | M | RFC 3161; `wincrypt.h` `szOID_RFC3161_counterSign` |
+| `AuthenticodeTimestampServer` | Request, base64, PKCS#9 countersignature | M | [Time Stamping Authenticode Signatures](https://learn.microsoft.com/en-us/windows/win32/seccrypto/time-stamping-authenticode-signatures); RFC 2985 |
+
+## PE images
+
+| Code | Rule | Class | Source |
+|---|---|---|---|
+| `PortableExecutableLayout` | Position of checksum, directory entry and section table | M | [PE Format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) |
+| same | Incomplete sections and data behind the certificate table are refused | T | own test |
+| `PortableExecutableFormat.ComputeDigest` | Skips checksum, directory entry and certificate table; padding to 8 is digested | M | AUTHPE; PE Format, appendix A |
+| same | Everything else is digested, also between and after the sections | M, T | microsoft/secureboot_objects `authenticode_transplant.py`; own test |
+| `CreateCertificateTable`, `RemoveSignature` | WIN_CERTIFICATE, alignment, table at the end | M | PE Format; `WinTrust.h` |
+| `ReadSignature` | Only the first entry counts | T | own test |
+| `ComputeChecksum` | 16 bit sum plus length | M | dotnet/runtime `PEBuilder.cs` `CalculateChecksum` |
+| `ImageData` | SpcPeImageData, `file` as `[0] EXPLICIT` | M, P | AUTHPE (structure, flag bits); WINE `wintrust/tests/asn.c#L310` (tag) |
+
+No rule in the code is known only from the DLLs.

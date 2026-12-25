@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
 
 // ReSharper disable FieldCanBeMadeReadOnly.Global
 // ReSharper disable InconsistentNaming
@@ -242,22 +241,6 @@ internal static class Win32
         Guid pgActionID,
         [In] WINTRUST_DATA pWVTData
     );
-
-    [DllImport("imagehlp.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool ImageEnumerateCertificates(
-        [In] SafeFileHandle FileHandle,
-        [In] uint TypeFilter,
-        [Out] out uint CertificateCount,
-        [In, Out, Optional] uint[] Indices,
-        [In, Optional] uint IndexCount
-    );
-
-    public const uint CERT_SECTION_TYPE_ANY = 0xFF;
-
-    [DllImport("imagehlp.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool ImageRemoveCertificate(SafeFileHandle fileHandle, uint index);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct SIGNER_SIGN_EX3_PARAMS

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace SigningServer.MsSign;
 
-public class AppxSigningTool : PortableExecutableSigningTool
+public class AppxSigningTool : NativeSigningTool
 {
     private static readonly HashSet<string> AppxSupportedExtensions =
         new(StringComparer.OrdinalIgnoreCase)

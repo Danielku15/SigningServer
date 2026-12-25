@@ -12,23 +12,22 @@ using SigningServer.Core;
 
 namespace SigningServer.MsSign;
 
-public class PortableExecutableSigningTool : ISigningTool
+/// <summary>
+/// Signs the formats which are not supported by SigningServer.Authenticode with the APIs of Windows.
+/// </summary>
+public class NativeSigningTool : ISigningTool
 {
-    private static readonly HashSet<string> PeSupportedExtensions =
+    private static readonly HashSet<string> NativeSupportedExtensions =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            ".exe",
-            ".dll",
-            ".sys",
             ".msi",
             ".cab",
             ".cat",
-            ".ps1",
-            ".arx"
+            ".ps1"
         };
 
     private static readonly Dictionary<string, (uint algId, string algOid, HashAlgorithmName algName)>
-        PeSupportedHashAlgorithms =
+        NativeSupportedHashAlgorithms =
             new(StringComparer
                 .OrdinalIgnoreCase)
             {
@@ -41,24 +40,24 @@ public class PortableExecutableSigningTool : ISigningTool
 
     protected ILogger Logger { get; }
 
-    public virtual string FormatName => "Windows Portable Executables (PE)";
+    public virtual string FormatName => "Windows Installer, Cabinets, Catalogs and PowerShell";
 
-    public virtual IReadOnlyList<string> SupportedFileExtensions => PeSupportedExtensions.ToArray();
-    public virtual IReadOnlyList<string> SupportedHashAlgorithms => PeSupportedHashAlgorithms.Keys.ToArray();
+    public virtual IReadOnlyList<string> SupportedFileExtensions => NativeSupportedExtensions.ToArray();
+    public virtual IReadOnlyList<string> SupportedHashAlgorithms => NativeSupportedHashAlgorithms.Keys.ToArray();
 
-    public PortableExecutableSigningTool(ILogger<PortableExecutableSigningTool> logger)
+    public NativeSigningTool(ILogger<NativeSigningTool> logger)
     {
         Logger = logger;
     }
 
-    protected PortableExecutableSigningTool(ILogger logger)
+    protected NativeSigningTool(ILogger logger)
     {
         Logger = logger;
     }
 
     public virtual bool IsFileSupported(string fileName)
     {
-        return PeSupportedExtensions.Contains(Path.GetExtension(fileName));
+        return NativeSupportedExtensions.Contains(Path.GetExtension(fileName));
     }
 
     public ValueTask<bool> IsFileSignedAsync(string inputFileName, CancellationToken cancellationToken)
@@ -145,10 +144,10 @@ public class PortableExecutableSigningTool : ISigningTool
             }
         }
 
-        if (!PeSupportedHashAlgorithms.TryGetValue(
+        if (!NativeSupportedHashAlgorithms.TryGetValue(
                 signFileRequest.HashAlgorithm ?? "", out var algId))
         {
-            algId = PeSupportedHashAlgorithms["SHA256"];
+            algId = NativeSupportedHashAlgorithms["SHA256"];
         }
 
         var certificate = await signFileRequest.Certificate.Value;
@@ -367,15 +366,10 @@ public class PortableExecutableSigningTool : ISigningTool
         return (hr, tshr);
     }
 
+    /// <summary>
+    /// Removes the signature of formats where signing does not replace an existing one.
+    /// </summary>
     public virtual void UnsignFile(string fileName)
     {
-        using var file = new FileStream(fileName, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
-        // TODO: remove multiple certificates here?
-        if (Win32.ImageEnumerateCertificates(file.SafeFileHandle, Win32.CERT_SECTION_TYPE_ANY,
-                out var dwNumCerts) &&
-            dwNumCerts == 1)
-        {
-            Win32.ImageRemoveCertificate(file.SafeFileHandle, 0);
-        }
     }
 }

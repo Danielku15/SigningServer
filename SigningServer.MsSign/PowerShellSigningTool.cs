@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace SigningServer.MsSign;
 
-public class PowerShellSigningTool : PortableExecutableSigningTool
+public class PowerShellSigningTool : NativeSigningTool
 {
     private static readonly HashSet<string> PowerShellSupportedExtension =
         new(StringComparer.InvariantCultureIgnoreCase) { ".ps1", ".psm1" };

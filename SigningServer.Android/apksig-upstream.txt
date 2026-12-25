@@ -1,4 +1,0 @@
-# The last commit of https://android.googlesource.com/platform/tools/apksig which was checked for changes relevant
-# for the signing of APKs. Update it after reviewing the changes reported by the "apksig upstream" workflow.
-branch=mirror-goog-studio-main
-commit=f7eea12c33f469a894ee3ec218e233954e347cfb

@@ -140,5 +140,11 @@ The scheme v4.2 adds hybrid signatures to the `.idsig` file. It is under develop
 ### Keeping this up to date
 
 The official source code is developed on the branch `mirror-goog-studio-main` of [apksig](https://android.googlesource.com/platform/tools/apksig), other branches like `main` are outdated.
-The workflow `apksig upstream` creates an issue if there are changes which were not reviewed yet. The last reviewed commit is stored in `SigningServer.Android/apksig-upstream.txt`.
+The implementation was last compared with the commit [f7eea12](https://android.googlesource.com/platform/tools/apksig/+/f7eea12c33f469a894ee3ec218e233954e347cfb) of December 2026. Most changes there affect the verification or special signing modes, so a review is only needed for new Android versions or signature schemes. The changes since then can be listed with:
+
+```
+git clone --branch mirror-goog-studio-main https://android.googlesource.com/platform/tools/apksig
+git -C apksig log --no-merges --oneline f7eea12.. -- src/main
+```
+
 The tests in `SigningServer.Android.Tests` compare the signatures with the installed version of `apksigner`.

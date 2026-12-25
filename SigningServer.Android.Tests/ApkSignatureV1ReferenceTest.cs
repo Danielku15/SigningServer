@@ -4,7 +4,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
@@ -82,15 +81,7 @@ public class ApkSignatureV1ReferenceTest
 
         var block = await JarSignatureBlock.CreateAsync(signatureFile, _pki.Rsa, [], _pki.Rsa.GetRSAPrivateKey()!,
             HashAlgorithmName.SHA256, null, CancellationToken.None);
-        SignatureOf(block).Should().Equal(SignatureOf(Read(official, "META-INF/TEST.RSA")));
-    }
-
-    private static byte[] SignatureOf(byte[] block)
-    {
-        var cms = new SignedCms();
-        cms.Decode(block);
-        cms.SignerInfos[0].SignedAttributes.Count.Should().Be(0);
-        return cms.SignerInfos[0].GetSignature();
+        block.Should().Equal(Read(official, "META-INF/TEST.RSA"));
     }
 
     private static byte[] Read(string file, string entry)

@@ -70,15 +70,7 @@ public class JarSigningToolReferenceTest
     [Test]
     public async Task Sha1_IsAcceptedWhenAllowedByPolicy()
     {
-        try
-        {
-            _pki.Rsa.GetRSAPrivateKey()!.SignData([], HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1);
-        }
-        catch (CryptographicException)
-        {
-            Assert.Ignore("SHA-1 signatures are disabled by the crypto policy of this system");
-        }
-
+        _pki.RequireSha1();
         var signed = await SignAsync(JarBuilder.Create(NewFile("jar")), _pki.Rsa, "SHA1");
 
         var policy = NewFile("properties");
@@ -330,35 +322,5 @@ public class JarSigningToolReferenceTest
         using var memory = new MemoryStream();
         stream.CopyTo(memory);
         return memory.ToArray();
-    }
-
-    /// <summary>Behaves like the remote and HSM backed keys, which only offer signing of hashes.</summary>
-    private sealed class HashOnlyRsa(RSA key) : RSA
-    {
-        public override byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding) =>
-            key.SignHash(hash, hashAlgorithm, padding);
-
-        public override bool VerifyHash(byte[] hash, byte[] signature, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding) =>
-            key.VerifyHash(hash, signature, hashAlgorithm, padding);
-
-        public override RSAParameters ExportParameters(bool includePrivateParameters) =>
-            includePrivateParameters ? throw new CryptographicException("not exportable") : key.ExportParameters(false);
-
-        public override void ImportParameters(RSAParameters parameters) => throw new NotSupportedException();
-
-        protected override byte[] HashData(byte[] data, int offset, int count, HashAlgorithmName hashAlgorithm) =>
-            CryptographicOperations.HashData(hashAlgorithm, data.AsSpan(offset, count));
-    }
-
-    private sealed class HashOnlyEcDsa(ECDsa key) : ECDsa
-    {
-        public override byte[] SignHash(byte[] hash) => key.SignHash(hash);
-        public override bool VerifyHash(byte[] hash, byte[] signature) => key.VerifyHash(hash, signature);
-
-        public override ECParameters ExportParameters(bool includePrivateParameters) =>
-            includePrivateParameters ? throw new CryptographicException("not exportable") : key.ExportParameters(false);
-
-        protected override byte[] HashData(byte[] data, int offset, int count, HashAlgorithmName hashAlgorithm) =>
-            CryptographicOperations.HashData(hashAlgorithm, data.AsSpan(offset, count));
     }
 }

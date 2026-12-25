@@ -1,4 +1,7 @@
-﻿namespace SigningServer.Android.Zip;
+﻿using System.Collections.Generic;
+using System.Linq;
+
+namespace SigningServer.Android.Zip;
 
 /// <summary>
 /// The central directory information of a file in a ZIP archive, with ZIP64 values already resolved.
@@ -33,4 +36,11 @@ internal sealed record ZipEntry
     public byte[] Comment { get; init; } = [];
 
     public bool IsDirectory => Name.EndsWith('/');
+
+    /// <summary>
+    /// Gets the date and time for files which are added to an archive with the given entries. The current time is not
+    /// used to keep the result reproducible.
+    /// </summary>
+    public static (ushort Date, ushort Time) GetNewestTimestamp(IEnumerable<ZipEntry> entries) =>
+        entries.Select(e => (e.Date, e.Time)).DefaultIfEmpty(((ushort)0x3a21, (ushort)0)).Max();
 }

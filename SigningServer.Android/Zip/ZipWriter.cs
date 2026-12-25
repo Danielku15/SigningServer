@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -14,6 +15,9 @@ internal sealed class ZipWriter(Stream output)
     private readonly List<ZipEntry> _entries = [];
     private long _position;
 
+    /// <summary>The number of bytes written so far.</summary>
+    public long Position => _position;
+
     /// <summary>
     /// Copies data in front of the first entry.
     /// </summary>
@@ -24,13 +28,32 @@ internal sealed class ZipWriter(Stream output)
     }
 
     /// <summary>
-    /// Copies the entry including its headers and compressed data without modification.
+    /// Copies the entry including its headers and compressed data.
     /// </summary>
-    public void CopyEntry(ZipReader source, ZipEntry entry)
+    /// <param name="source">The archive containing the entry.</param>
+    /// <param name="entry">The entry to copy.</param>
+    /// <param name="getAlignment">
+    /// Provides the number of bytes to which the start of the data is aligned based on the local extra field.
+    /// The entry is copied without modification if not set or for values below 2.
+    /// </param>
+    public void CopyEntry(ZipReader source, ZipEntry entry, Func<byte[], int>? getAlignment = null)
     {
         var offset = _position;
-        using var record = source.OpenLocalRecord(entry);
-        Copy(record);
+        var (header, extra, data) = source.OpenLocalRecord(entry);
+        using (data)
+        {
+            var alignment = getAlignment?.Invoke(extra) ?? 0;
+            if (alignment > 1)
+            {
+                extra = ZipAlignment.CreateExtra(extra, _position + header.Length, alignment);
+                BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(28), checked((ushort)extra.Length));
+            }
+
+            WriteRaw(header);
+            WriteRaw(extra);
+            Copy(data);
+        }
+
         _entries.Add(entry with { LocalHeaderOffset = offset });
     }
 
@@ -65,7 +88,7 @@ internal sealed class ZipWriter(Stream output)
             LocalHeaderOffset = _position
         };
 
-        Write(writer =>
+        WriteRaw(Encode(writer =>
         {
             writer.Write(ZipReader.LocalHeaderSignature);
             writer.Write(entry.VersionNeeded);
@@ -79,7 +102,7 @@ internal sealed class ZipWriter(Stream output)
             writer.Write((ushort)entry.NameBytes.Length);
             writer.Write((ushort)0);
             writer.Write(entry.NameBytes);
-        });
+        }));
         compressed.Position = 0;
         Copy(compressed);
         _entries.Add(entry);
@@ -91,50 +114,75 @@ internal sealed class ZipWriter(Stream output)
     public void Finish(byte[] comment)
     {
         var directoryOffset = _position;
-        Write(writer =>
-        {
-            foreach (var entry in _entries)
-            {
-                WriteCentralHeader(writer, entry);
-            }
-        });
-        var directorySize = _position - directoryOffset;
-        var zip64Offset = _position;
-        var isZip64 = _entries.Count >= ushort.MaxValue || directoryOffset >= uint.MaxValue || directorySize >= uint.MaxValue;
-
-        Write(writer =>
-        {
-            if (isZip64)
-            {
-                writer.Write(ZipReader.Zip64EndSignature);
-                writer.Write((long)ZipReader.Zip64EndSize - 12);
-                writer.Write((ushort)45);
-                writer.Write((ushort)45);
-                writer.Write(0u);
-                writer.Write(0u);
-                writer.Write((long)_entries.Count);
-                writer.Write((long)_entries.Count);
-                writer.Write(directorySize);
-                writer.Write(directoryOffset);
-
-                writer.Write(ZipReader.Zip64LocatorSignature);
-                writer.Write(0u);
-                writer.Write(zip64Offset);
-                writer.Write(1u);
-            }
-
-            var count = (ushort)int.Min(_entries.Count, ushort.MaxValue);
-            writer.Write(ZipReader.EndSignature);
-            writer.Write((ushort)0);
-            writer.Write((ushort)0);
-            writer.Write(count);
-            writer.Write(count);
-            writer.Write((uint)long.Min(directorySize, uint.MaxValue));
-            writer.Write((uint)long.Min(directoryOffset, uint.MaxValue));
-            writer.Write((ushort)comment.Length);
-            writer.Write(comment);
-        });
+        var directory = EncodeDirectory();
+        WriteRaw(directory);
+        WriteRaw(EncodeEnd(directoryOffset, directory.Length, comment));
     }
+
+    /// <summary>
+    /// Writes data which is not part of an entry.
+    /// </summary>
+    public void WriteRaw(ReadOnlySpan<byte> data)
+    {
+        output.Write(data);
+        _position += data.Length;
+    }
+
+    /// <summary>
+    /// Creates the central directory for the entries written so far.
+    /// </summary>
+    public byte[] EncodeDirectory() => Encode(writer =>
+    {
+        foreach (var entry in _entries)
+        {
+            WriteCentralHeader(writer, entry);
+        }
+    });
+
+    /// <summary>
+    /// Creates all records following the central directory.
+    /// </summary>
+    /// <param name="directoryOffset">The position of the central directory in the file.</param>
+    /// <param name="directorySize">The size of the central directory.</param>
+    /// <param name="comment">The archive comment.</param>
+    /// <param name="maxDirectoryOffset">
+    /// The highest position the central directory might get moved to, which influences the format of the records.
+    /// </param>
+    public byte[] EncodeEnd(long directoryOffset, long directorySize, byte[] comment, long maxDirectoryOffset = 0) => Encode(writer =>
+    {
+        var isZip64 = _entries.Count >= ushort.MaxValue || directorySize >= uint.MaxValue ||
+                      long.Max(directoryOffset, maxDirectoryOffset) >= uint.MaxValue;
+        if (isZip64)
+        {
+            writer.Write(ZipReader.Zip64EndSignature);
+            writer.Write((long)ZipReader.Zip64EndSize - 12);
+            writer.Write((ushort)45);
+            writer.Write((ushort)45);
+            writer.Write(0u);
+            writer.Write(0u);
+            writer.Write((long)_entries.Count);
+            writer.Write((long)_entries.Count);
+            writer.Write(directorySize);
+            writer.Write(directoryOffset);
+
+            writer.Write(ZipReader.Zip64LocatorSignature);
+            writer.Write(0u);
+            writer.Write(directoryOffset + directorySize);
+            writer.Write(1u);
+        }
+
+        // Verifiers of APK signatures only adjust the ZIP64 offset, so the other one must not contain a real value.
+        var count = isZip64 ? ushort.MaxValue : (ushort)_entries.Count;
+        writer.Write(ZipReader.EndSignature);
+        writer.Write((ushort)0);
+        writer.Write((ushort)0);
+        writer.Write(count);
+        writer.Write(count);
+        writer.Write(isZip64 ? uint.MaxValue : (uint)directorySize);
+        writer.Write(isZip64 ? uint.MaxValue : (uint)directoryOffset);
+        writer.Write((ushort)comment.Length);
+        writer.Write(comment);
+    });
 
     private static void WriteCentralHeader(BinaryWriter writer, ZipEntry entry)
     {
@@ -184,14 +232,13 @@ internal sealed class ZipWriter(Stream output)
         return uint.MaxValue;
     }
 
-    private void Write(Action<BinaryWriter> write)
+    private static byte[] Encode(Action<BinaryWriter> write)
     {
         using var buffer = new MemoryStream();
         using var writer = new BinaryWriter(buffer);
         write(writer);
         writer.Flush();
-        buffer.Position = 0;
-        Copy(buffer);
+        return buffer.ToArray();
     }
 
     private void Copy(Stream source)
@@ -200,8 +247,7 @@ internal sealed class ZipWriter(Stream output)
         int read;
         while ((read = source.Read(buffer)) > 0)
         {
-            output.Write(buffer, 0, read);
-            _position += read;
+            WriteRaw(buffer.AsSpan(0, read));
         }
     }
 

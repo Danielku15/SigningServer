@@ -67,7 +67,7 @@ internal sealed class ZipReader : IDisposable
     /// </summary>
     public Stream OpenContent(ZipEntry entry)
     {
-        var (dataOffset, _) = LocateLocalRecord(entry);
+        var dataOffset = LocateLocalRecord(entry).DataOffset;
         var raw = new FileSection(_file, dataOffset, entry.CompressedSize);
         Stream content = entry.Method switch
         {
@@ -87,19 +87,26 @@ internal sealed class ZipReader : IDisposable
     }
 
     /// <summary>
-    /// Opens the local file header, the compressed data and the data descriptor of the entry as they are in the file.
+    /// Gets the parts of the entry as they are in the file. The data includes the data descriptor.
     /// </summary>
-    public Stream OpenLocalRecord(ZipEntry entry)
+    public (byte[] Header, byte[] Extra, Stream Data) OpenLocalRecord(ZipEntry entry)
     {
-        var (_, end) = LocateLocalRecord(entry);
-        return new FileSection(_file, entry.LocalHeaderOffset, end - entry.LocalHeaderOffset);
+        var (header, extra, dataOffset, end) = LocateLocalRecord(entry);
+        return (header, extra, new FileSection(_file, dataOffset, end - dataOffset));
     }
+
+    /// <summary>
+    /// Reads a part of the file in front of the central directory.
+    /// </summary>
+    /// <returns>The data, or null if the range is outside of the file.</returns>
+    public byte[]? TryReadBeforeCentralDirectory(long distance, int count) =>
+        distance < count || distance > CentralDirectoryOffset ? null : ReadExactly(CentralDirectoryOffset - distance, count);
 
     public Stream OpenPrefix() => new FileSection(_file, 0, PrefixLength);
 
     public void Dispose() => _file.Dispose();
 
-    private (long DataOffset, long End) LocateLocalRecord(ZipEntry entry)
+    private (byte[] Header, byte[] Extra, long DataOffset, long End) LocateLocalRecord(ZipEntry entry)
     {
         var header = ReadExactly(entry.LocalHeaderOffset, LocalHeaderSize + entry.NameBytes.Length);
         if (UInt32(header, 0) != LocalHeaderSignature)
@@ -120,12 +127,13 @@ internal sealed class ZipReader : IDisposable
 
         var extraOffset = entry.LocalHeaderOffset + header.Length;
         var extraLength = UInt16(header, 28);
+        var extra = ReadExactly(extraOffset, extraLength);
         var dataOffset = extraOffset + extraLength;
         var end = dataOffset + entry.CompressedSize;
         if (usesDescriptor && end <= CentralDirectoryOffset)
         {
             var hasSignature = end + 4 <= CentralDirectoryOffset && UInt32(ReadExactly(end, 4), 0) == DataDescriptorSignature;
-            var isZip64 = FindExtra(ReadExactly(extraOffset, extraLength), Zip64ExtraId) != null;
+            var isZip64 = FindExtra(extra, Zip64ExtraId) != null;
             end += (hasSignature ? 4 : 0) + (isZip64 ? 20 : 12);
         }
 
@@ -134,7 +142,7 @@ internal sealed class ZipReader : IDisposable
             throw new InvalidDataException($"ZIP entry '{entry.Name}' overlaps with the central directory");
         }
 
-        return (dataOffset, end);
+        return (header, extra, dataOffset, end);
     }
 
     private List<ZipEntry> ReadCentralDirectory()
@@ -307,7 +315,7 @@ internal sealed class ZipReader : IDisposable
         return resolved;
     }
 
-    private static (int Offset, int Length)? FindExtra(ReadOnlySpan<byte> extra, ushort id)
+    internal static (int Offset, int Length)? FindExtra(ReadOnlySpan<byte> extra, ushort id)
     {
         var offset = 0;
         while (offset + 4 <= extra.Length)

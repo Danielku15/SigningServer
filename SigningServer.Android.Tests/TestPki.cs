@@ -69,6 +69,31 @@ internal sealed class TestPki : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// Ignores the current test if the crypto policy of the system does not allow SHA-1 signatures.
+    /// </summary>
+    public void RequireSha1()
+    {
+        try
+        {
+            Rsa.GetRSAPrivateKey()!.SignData([], HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1);
+        }
+        catch (CryptographicException)
+        {
+            Assert.Ignore("SHA-1 signatures are disabled by the crypto policy of this system");
+        }
+    }
+
+    /// <summary>
+    /// Issues a new certificate for the existing key.
+    /// </summary>
+    public X509Certificate2 Renew(X509Certificate2 certificate)
+    {
+        var key = certificate.GetRSAPrivateKey()!;
+        var request = new CertificateRequest(certificate.SubjectName, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        return Issue(request, "1.3.6.1.5.5.7.3.3").CopyWithPrivateKey(key);
+    }
+
     private X509Certificate2 IssueRsa(string subject, int keySize, string usage)
     {
         var key = RSA.Create(keySize);

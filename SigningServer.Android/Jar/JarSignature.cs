@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 
 namespace SigningServer.Android.Jar;
 
@@ -18,6 +19,10 @@ internal static class JarSignature
 {
     public const string MetaInf = "META-INF/";
     public const string ManifestName = MetaInf + "MANIFEST.MF";
+
+    /// <summary>The value of the <c>Created-By</c> attribute in signature files.</summary>
+    public static readonly string CreatedBy =
+        typeof(JarSignature).Assembly.GetName().Version!.ToString(3) + " (SigningServer)";
 
     private static readonly string[] SignatureBlockExtensions = [".RSA", ".DSA", ".EC"];
 
@@ -90,13 +95,20 @@ internal static class JarSignature
     }
 
     /// <summary>
-    /// Converts the name into the form allowed for signature files.
+    /// Gets the path of the signature file and block without extension.
     /// </summary>
-    public static string GetSafeSignerName(string name)
+    public static string GetSignaturePath(X509Certificate2 certificate)
     {
-        var safe = string.Concat(name.ToUpperInvariant().Take(8)
+        var name = OperatingSystem.IsWindows() ? certificate.FriendlyName : "";
+        if (string.IsNullOrEmpty(name))
+        {
+            name = certificate.GetNameInfo(X509NameType.SimpleName, false);
+        }
+
+        // The JAR specification allows only these characters and up to 8 of them.
+        var safeName = string.Concat(name.ToUpperInvariant().Take(8)
             .Select(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c is '-' or '_' ? c : '_'));
-        return safe.Length == 0 ? "SIGNER" : safe;
+        return MetaInf + (safeName.Length == 0 ? "SIGNER" : safeName);
     }
 
     private static byte[] CreateSignatureFile(byte[] manifest, byte[] manifestMain,

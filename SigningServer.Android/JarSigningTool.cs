@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 using SigningServer.Android.Jar;
@@ -18,8 +17,6 @@ namespace SigningServer.Android;
 /// <remarks>https://docs.oracle.com/en/java/javase/21/docs/specs/jar/jar.html#signed-jar-file</remarks>
 public class JarSigningTool : ISigningTool
 {
-    private const ushort DefaultDate = 0x3a21; // 2009-01-01
-
     private static readonly HashSet<string> JarSupportedExtension =
         new(StringComparer.InvariantCultureIgnoreCase) { ".jar", ".aab" };
 
@@ -78,16 +75,15 @@ public class JarSigningTool : ISigningTool
             var (manifest, signatureFile) = JarSignature.Create(
                 manifestEntry == null ? null : input.ReadContent(manifestEntry),
                 ComputeDigests(input, entries, hashAlgorithm, cancellationToken),
-                new JarSignatureOptions { HashAlgorithm = hashAlgorithm, CreatedBy = AndroidApkSigningTool.CreatedBy });
+                new JarSignatureOptions { HashAlgorithm = hashAlgorithm, CreatedBy = JarSignature.CreatedBy });
             var signatureBlock = await JarSignatureBlock.CreateAsync(signatureFile, certificate,
                 CertificateChain.GetIntermediates(certificate), privateKey, hashAlgorithm,
                 signFileRequest.TimestampServer, cancellationToken);
 
             await using (var output = File.Create(outputFileName))
             {
-                var newest = entries.OrderByDescending(e => (e.Date, e.Time)).FirstOrDefault();
-                var (date, time) = newest == null ? (DefaultDate, (ushort)0) : (newest.Date, newest.Time);
-                var signaturePath = JarSignature.MetaInf + JarSignature.GetSafeSignerName(GetSignerName(certificate));
+                var (date, time) = ZipEntry.GetNewestTimestamp(entries);
+                var signaturePath = JarSignature.GetSignaturePath(certificate);
 
                 // Java only finds manifest and signature when streaming a JAR if they are the first entries.
                 var writer = new ZipWriter(output);
@@ -134,13 +130,5 @@ public class JarSigningTool : ISigningTool
         }
 
         return digests;
-    }
-
-    private static string GetSignerName(X509Certificate2 certificate)
-    {
-        var friendlyName = OperatingSystem.IsWindows() ? certificate.FriendlyName : "";
-        return string.IsNullOrEmpty(friendlyName)
-            ? certificate.GetNameInfo(X509NameType.SimpleName, false)
-            : friendlyName;
     }
 }

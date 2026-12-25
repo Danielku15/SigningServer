@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Formats.Asn1;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
@@ -13,6 +14,7 @@ namespace SigningServer.Android.Jar;
 /// </summary>
 internal static class JarSignatureBlock
 {
+    private const string OidDsa = "1.2.840.10040.4.1";
     private const string TimestampTokenOid = "1.2.840.113549.1.9.16.2.14";
 
     /// <summary>
@@ -22,7 +24,7 @@ internal static class JarSignatureBlock
     {
         "1.2.840.113549.1.1.1" => ".RSA",
         "1.2.840.10045.2.1" => ".EC",
-        "1.2.840.10040.4.1" => ".DSA",
+        OidDsa => ".DSA",
         _ => throw new NotSupportedException(
             $"Certificates with key type {certificate.PublicKey.Oid.FriendlyName ?? certificate.PublicKey.Oid.Value} are not supported")
     };
@@ -43,13 +45,7 @@ internal static class JarSignatureBlock
         string? timestampServer, CancellationToken cancellationToken)
     {
         var cms = new SignedCms(new ContentInfo(signatureFile), true);
-        var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, certificate, privateKey)
-        {
-            DigestAlgorithm = Oid.FromOidValue(CryptoConfig.MapNameToOID(hashAlgorithm.Name!)!, OidGroup.HashAlgorithm),
-            IncludeOption = X509IncludeOption.EndCertOnly
-        };
-        signer.Certificates.AddRange(intermediates);
-        cms.ComputeSignature(signer);
+        cms.Decode(Encode(certificate, intermediates, hashAlgorithm, HashSigner.Sign(privateKey, signatureFile, hashAlgorithm)));
 
         // Guards against a private key which does not belong to the certificate.
         cms.CheckSignature(true);
@@ -62,5 +58,86 @@ internal static class JarSignatureBlock
         }
 
         return cms.Encode();
+    }
+
+    /// <summary>
+    /// Encodes the CMS message (RFC 5652). <see cref="SignedCms"/> can't be used for this, as it identifies ECDSA
+    /// signatures in a way which is not understood by Android before API level 21.
+    /// </summary>
+    private static byte[] Encode(X509Certificate2 certificate, X509Certificate2Collection intermediates,
+        HashAlgorithmName hashAlgorithm, byte[] signature)
+    {
+        var digestOid = CryptoConfig.MapNameToOID(hashAlgorithm.Name!)!;
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier("1.2.840.113549.1.7.2");
+            using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0)))
+            using (writer.PushSequence())
+            {
+                writer.WriteInteger(1);
+                using (writer.PushSetOf())
+                {
+                    WriteAlgorithm(writer, digestOid);
+                }
+
+                using (writer.PushSequence())
+                {
+                    writer.WriteObjectIdentifier("1.2.840.113549.1.7.1");
+                }
+
+                using (writer.PushSetOf(new Asn1Tag(TagClass.ContextSpecific, 0)))
+                {
+                    writer.WriteEncodedValue(certificate.RawData);
+                    foreach (var intermediate in intermediates)
+                    {
+                        writer.WriteEncodedValue(intermediate.RawData);
+                    }
+                }
+
+                using (writer.PushSetOf())
+                using (writer.PushSequence())
+                {
+                    writer.WriteInteger(1);
+                    using (writer.PushSequence())
+                    {
+                        writer.WriteEncodedValue(certificate.IssuerName.RawData);
+                        writer.WriteInteger(certificate.SerialNumberBytes.Span);
+                    }
+
+                    WriteAlgorithm(writer, digestOid);
+                    WriteAlgorithm(writer, GetSignatureOid(certificate, hashAlgorithm));
+                    writer.WriteOctetString(signature);
+                }
+            }
+        }
+
+        return writer.Encode();
+    }
+
+    private static string GetSignatureOid(X509Certificate2 certificate, HashAlgorithmName hashAlgorithm)
+    {
+        var keyOid = certificate.PublicKey.Oid.Value!;
+        if (keyOid != OidDsa || hashAlgorithm == HashAlgorithmName.SHA1)
+        {
+            return keyOid;
+        }
+
+        // Android supports the identifier of the key only for SHA-1.
+        return hashAlgorithm.Name switch
+        {
+            nameof(HashAlgorithmName.SHA256) => "2.16.840.1.101.3.4.3.2",
+            nameof(HashAlgorithmName.SHA384) => "2.16.840.1.101.3.4.3.3",
+            _ => "2.16.840.1.101.3.4.3.4"
+        };
+    }
+
+    private static void WriteAlgorithm(AsnWriter writer, string oid)
+    {
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier(oid);
+            writer.WriteNull();
+        }
     }
 }

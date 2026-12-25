@@ -91,8 +91,8 @@ public class ZipReaderTest
                 foreach (var entry in reader.Entries)
                 {
                     reader.ReadContent(entry);
-                    using var record = reader.OpenLocalRecord(entry);
-                    record.CopyTo(Stream.Null);
+                    using var data = reader.OpenLocalRecord(entry).Data;
+                    data.CopyTo(Stream.Null);
                 }
             }
             catch (InvalidDataException)

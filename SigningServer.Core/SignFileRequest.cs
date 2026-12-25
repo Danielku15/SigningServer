@@ -28,4 +28,10 @@ public record SignFileRequest(
     string TimestampServer,
     string? HashAlgorithm,
     bool OverwriteSignature
-);
+)
+{
+    /// <summary>
+    /// The rotation of the signing certificate when signing Android apps, if there is any.
+    /// </summary>
+    public AndroidSigningRotation? AndroidRotation { get; init; }
+}

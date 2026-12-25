@@ -193,7 +193,10 @@ public class SigningController : Controller
                     timestampServer,
                     signFileRequest.HashAlgorithm,
                     signFileRequest.OverwriteSignature
-                ), cancellationToken);
+                )
+                {
+                    AndroidRotation = certificate.AndroidRotation?.ToSigningRotation(certificate.UseCertificate)
+                }, cancellationToken);
 
 
             // only return when signed

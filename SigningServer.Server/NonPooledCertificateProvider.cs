@@ -51,6 +51,7 @@ public class NonPooledCertificateProvider : ICertificateProvider
         private readonly CertificateConfiguration _certificateConfiguration;
         public CertificateAccessCredentials Credentials { get; }
         public string CertificateName { get; }
+        public AndroidRotationConfiguration? AndroidRotation => _certificateConfiguration.AndroidRotation;
 
         public NonPooledCertificateAccessor(
             CertificateAccessCredentials credentials,

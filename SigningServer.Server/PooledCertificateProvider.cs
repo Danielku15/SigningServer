@@ -119,6 +119,7 @@ public class PooledCertificateProvider : ICertificateProvider
         return new PooledCertificateAccessor(
             credentials!,
             baseConfiguration.DisplayName,
+            baseConfiguration.AndroidRotation,
             new Lazy<ValueTask<CertificateConfiguration>>(() => GetWorkingFromPoolAsync(pool))
         );
     }
@@ -146,22 +147,14 @@ public class PooledCertificateProvider : ICertificateProvider
         {
             try
             {
-                switch (cert.PrivateKey)
+                TestPrivateKey(cert);
+                foreach (var previous in GetPreviousCertificates(cert))
                 {
-                    case DSA dsa:
-                        dsa.CreateSignature(SignTestSha2Hash);
-                        break;
-                    case ECDsa ecdsa:
-                        ecdsa.SignHash(SignTestSha2Hash);
-                        break;
-                    case RSA rsa:
-                        rsa.SignHash(SignTestSha2Hash, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-                        break;
-                    default:
-                        throw new ArgumentOutOfRangeException();
+                    TestPrivateKey(previous);
                 }
 
                 certFunctional = true;
+                break;
             }
             catch (CryptographicException e)
             {
@@ -188,6 +181,29 @@ public class PooledCertificateProvider : ICertificateProvider
         }
 
         return cert;
+    }
+
+    private static void TestPrivateKey(CertificateConfiguration cert)
+    {
+        switch (cert.PrivateKey)
+        {
+            case DSA dsa:
+                dsa.CreateSignature(SignTestSha2Hash);
+                break;
+            case ECDsa ecdsa:
+                ecdsa.SignHash(SignTestSha2Hash);
+                break;
+            case RSA rsa:
+                rsa.SignHash(SignTestSha2Hash, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException();
+        }
+    }
+
+    private static CertificateConfiguration[] GetPreviousCertificates(CertificateConfiguration cert)
+    {
+        return cert.AndroidRotation?.PreviousCertificates ?? Array.Empty<CertificateConfiguration>();
     }
 
     public async ValueTask ReturnAsync(string? username, ICertificateAccessor certificateConfiguration)
@@ -234,21 +250,29 @@ public class PooledCertificateProvider : ICertificateProvider
         {
             _logger.LogInformation(e, "Error during disposing of PrivateKey");
         }
+
+        foreach (var previous in GetPreviousCertificates(certificateConfiguration))
+        {
+            Destroy(previous);
+        }
     }
 
     private class PooledCertificateAccessor : ICertificateAccessor
     {
         public CertificateAccessCredentials Credentials { get; }
         public string CertificateName { get; }
+        public AndroidRotationConfiguration? AndroidRotation { get; }
         public Lazy<ValueTask<CertificateConfiguration>> Configuration { get; }
 
         public PooledCertificateAccessor(
             CertificateAccessCredentials credentials,
             string certificateName,
+            AndroidRotationConfiguration? androidRotation,
             Lazy<ValueTask<CertificateConfiguration>> configuration)
         {
             Credentials = credentials;
             CertificateName = certificateName;
+            AndroidRotation = androidRotation;
             Configuration = configuration;
         }
 

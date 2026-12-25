@@ -170,7 +170,11 @@ public class StandaloneSigningClient : SigningClient<StandaloneSigningClientConf
                 Configuration.TimestampServer,
                 Configuration.HashAlgorithm,
                 Configuration.OverwriteSignatures
-            ), cancellationToken);
+            )
+            {
+                AndroidRotation = Configuration.Server.AndroidRotation?.ToSigningRotation(
+                    () => ValueTask.FromResult(Configuration.Server))
+            }, cancellationToken);
 
         if (coreSignFileResponse.ResultFiles != null)
         {

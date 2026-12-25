@@ -78,6 +78,11 @@ it might be required to unlock the token via PIN, this is handled by the softwar
 
 Use certificates stored in Azure KeyVault for signing. Simply configure the KeyVault, Certificate and access credentials to use them.
 
+### Certificate Rotation for Android
+
+Android rejects updates of apps signed with a renewed or replaced certificate unless the previous certificate approved it.
+Configure the previous certificates via `AndroidRotation` to keep APKs updatable after a certificate change.
+
 ## (Thin) Signing Client
 
 The default signing client will upload the whole binary to the server for signing. This allows signing of any file format on any platform

@@ -70,6 +70,11 @@ public class CertificateConfiguration
     public SigningServerApiConfiguration? SigningServer { get; set; }
 
     /// <summary>
+    /// The previous certificates of the Android apps signed with this certificate, if there are any.
+    /// </summary>
+    public AndroidRotationConfiguration? AndroidRotation { get; set; }
+
+    /// <summary>
     /// The loaded certificate.
     /// </summary>
     [JsonIgnore]
@@ -83,6 +88,20 @@ public class CertificateConfiguration
 
 
     public async Task LoadCertificateAsync(ILogger logger, IHardwareCertificateUnlocker? unlocker)
+    {
+        // previous certificates on hardware tokens are registered at the unlocker on their own,
+        // refreshing this certificate must not reload them again
+        var rotationToLoad = AndroidRotation is { IsLoaded: false } ? AndroidRotation : null;
+
+        rotationToLoad?.Validate();
+        await LoadOwnCertificateAsync(logger, unlocker);
+        if (rotationToLoad != null)
+        {
+            await rotationToLoad.LoadCertificatesAsync(logger, unlocker);
+        }
+    }
+
+    private async Task LoadOwnCertificateAsync(ILogger logger, IHardwareCertificateUnlocker? unlocker)
     {
         // only do reloads if cert needs hardware unlock or certificate is not loaded at all
         if (string.IsNullOrEmpty(LocalStore?.TokenPin) && Certificate != null)
@@ -145,7 +164,11 @@ public class CertificateConfiguration
     {
         var configuration = new CertificateConfiguration
         {
-            CertificateName = CertificateName, Credentials = Credentials, LocalStore = LocalStore, Azure = Azure
+            CertificateName = CertificateName,
+            Credentials = Credentials,
+            LocalStore = LocalStore,
+            Azure = Azure,
+            SigningServer = SigningServer
         };
 
         if (LocalStore != null || Azure != null || SigningServer != null)
@@ -186,6 +209,25 @@ public class CertificateConfiguration
             throw new InvalidConfigurationException("Cannot load certificate");
         }
 
+        if (AndroidRotation != null)
+        {
+            try
+            {
+                configuration.AndroidRotation = await AndroidRotation.CloneForSigningAsync(logger, unlocker);
+            }
+            catch
+            {
+                configuration.DisposeCertificate();
+                throw;
+            }
+        }
+
         return configuration;
+    }
+
+    internal void DisposeCertificate()
+    {
+        Certificate?.Dispose();
+        PrivateKey?.Dispose();
     }
 }

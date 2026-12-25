@@ -135,6 +135,38 @@ specific settings are nested in the `"SigningServer` key.
                     "ClientSecret": "", // The client secret for accessing the Key Vault (OAuth Client Credentias Grant flow)
                     "ManagedIdentity": false // Whether to attempt using a managed identity for authentication
                 }
+            },
+            // Example for a certificate signing Android apps which were signed with another certificate before
+            {
+                // Same as for the other certificates
+                "CertificateName": "AndroidCert2026",
+                "Credentials": [
+                  { "Username": "android", "Password": "android" }
+                ],
+                "LocalStore": {
+                    "StoreName": "My",
+                    "StoreLocation": "LocalMachine",
+                    "Thumbprint": ""
+                },
+
+                // Only needed if the certificate for signing APKs was changed, see "Changing the Certificate of Android Apps"
+                "AndroidRotation": {
+                    // All certificates used before the current one, starting with the oldest.
+                    // Each one is configured via LocalStore, Azure or SigningServer like any other certificate.
+                    // Clients cannot select them, Credentials are ignored here.
+                    "PreviousCertificates": [
+                        {
+                            "CertificateName": "AndroidCert2023", // The name used in logging
+                            "LocalStore": {
+                                "StoreName": "My",
+                                "StoreLocation": "LocalMachine",
+                                "Thumbprint": ""
+                            }
+                        }
+                    ],
+                    "LineageFile": "", // Optional path to a lineage file created with "apksigner rotate", by default the lineage is created from the PreviousCertificates
+                    "MinSdkVersion": 33 // The lowest Android version (API level) on which the current certificate is used (default: 33, minimum: 28)
+                }
             }
         ]
     }
@@ -145,6 +177,29 @@ specific settings are nested in the `"SigningServer` key.
 > a local corporate network which is considered a trusted environment. The username/password mechanism
 > is currently primarily intended for a simple certificate selection mechanism. Optional support for
 > transport level security and bearer token authentication are under consideration.
+
+### Changing the Certificate of Android Apps
+
+Android only installs an update of an app if it is signed with the same certificate as the installed version.
+It compares the certificate itself and not the key or the name in it: a renewed certificate is a different certificate
+for Android, even if it was issued for the same key. Updates signed only with the renewed certificate are rejected on the
+devices. They are accepted if the previous certificate approved the new one, which is what `AndroidRotation` is for.
+
+When you renew or replace a certificate which is used for signing APKs:
+
+1. Configure the new certificate as the main one and keep its `Credentials`, clients do not need any change.
+2. Move the certificate used so far to the end of the `PreviousCertificates` in `AndroidRotation`. If the certificate was already
+   changed before, keep the older ones in front of it.
+3. Keep the previous certificates and their private keys available, also when they are expired. They are used whenever
+   an APK is signed. Devices with an Android version below `MinSdkVersion` do not know about the new certificate and
+   still get the signature of the oldest one. If any previous certificate cannot be loaded, the main certificate is not available either.
+4. If you already created a lineage with `apksigner rotate`, configure it as `LineageFile`. In this case only the oldest
+   certificate is required in the `PreviousCertificates`.
+
+The Standalone Client signs locally and does not know the settings of the server. It needs its own `AndroidRotation` within the `Server` section of its `config.json`.
+
+To avoid changing certificates at all, prefer a separate long-lived certificate (25 years or more) for APKs, either self-signed or issued by an internal CA.
+Android does not check who issued the certificate, so the short-lived certificates of public CAs have no benefit here.
 
 ### Client Usage Configuration
 

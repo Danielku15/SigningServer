@@ -294,7 +294,7 @@ The code for Android signing is based on the apksig tool of the Android Open Sou
 > Licensed under the Apache License, Version 2.0 (the "License");
 > you may not use this file except in compliance with the License.
 >
-> [Apache License 2.0](SigningServer.Android/LICENSE).
+> [Apache License 2.0](SigningServer.Android/LICENSE-apksig).
 
 It is ported for the Signing Server for proper integration with the certificates and signing mechanisms.
 

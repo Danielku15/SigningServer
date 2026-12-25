@@ -19,7 +19,7 @@ formats can be signed.
 * Cabinet Files (.cab)
 * PowerShell Scripts (.ps1, *.psm1)
 * Raw Signature Blobs (e.g. for manual verification via OpenSSL)
-* Android APKs (.apk, Signature Schemes v1, v2, v3, v4)
+* Android APKs (.apk, Signature Schemes v1, v2, v3, v3.1, v4, see the [comparison with apksigner](jarsigner-and-apksigner.md#comparison-with-apksigner))
 * Android Bundles (.aab)
 * Java Archives (.jar)
 * NuGet Packages (.nupkg)

@@ -40,7 +40,7 @@ public sealed class PortableExecutableFormat : IAuthenticodeFormat
     public async Task SignAsync(Stream file, AuthenticodeSigner signer, CancellationToken cancellationToken)
     {
         var layout = PortableExecutableLayout.Read(file);
-        if (layout.ContentLength + GetPadding(layout.ContentLength) > uint.MaxValue)
+        if (layout.ContentLength + Alignment.GetPadding(layout.ContentLength, TableAlignment) > uint.MaxValue)
         {
             throw new InvalidDataException("PE images of 4 GB or more cannot be signed");
         }
@@ -50,7 +50,7 @@ public sealed class PortableExecutableFormat : IAuthenticodeFormat
         var signature = await signer.SignAsync(content.ToSignedContent(), cancellationToken);
 
         file.Position = layout.ContentLength;
-        file.Write(new byte[GetPadding(layout.ContentLength)]);
+        file.Write(new byte[Alignment.GetPadding(layout.ContentLength, TableAlignment)]);
         var tableOffset = file.Position;
         file.Write(CreateCertificateTable(signature));
         file.SetLength(file.Position);
@@ -96,7 +96,7 @@ public sealed class PortableExecutableFormat : IAuthenticodeFormat
     private static byte[] CreateCertificateTable(byte[] signature)
     {
         var length = CertificateHeaderSize + signature.Length;
-        var table = new byte[length + GetPadding(length)];
+        var table = new byte[length + Alignment.GetPadding(length, TableAlignment)];
         BinaryPrimitives.WriteInt32LittleEndian(table, table.Length);
         BinaryPrimitives.WriteUInt16LittleEndian(table.AsSpan(4), CertificateRevision2);
         BinaryPrimitives.WriteUInt16LittleEndian(table.AsSpan(6), CertificateTypePkcsSignedData);
@@ -110,23 +110,11 @@ public sealed class PortableExecutableFormat : IAuthenticodeFormat
     private static byte[] ComputeDigest(Stream image, PortableExecutableLayout layout, HashAlgorithmName hashAlgorithm)
     {
         using var hash = IncrementalHash.CreateHash(hashAlgorithm);
-        var buffer = new byte[81920];
-        AppendRange(0, layout.ChecksumOffset);
-        AppendRange(layout.ChecksumOffset + PortableExecutableLayout.ChecksumSize, layout.CertificateTableEntryOffset);
-        AppendRange(layout.CertificateTableEntryOffset + PortableExecutableLayout.CertificateTableEntrySize, layout.ContentLength);
-        hash.AppendData(new byte[GetPadding(layout.ContentLength)]);
+        hash.AppendRange(image, 0, layout.ChecksumOffset);
+        hash.AppendRange(image, layout.ChecksumOffset + PortableExecutableLayout.ChecksumSize, layout.CertificateTableEntryOffset);
+        hash.AppendRange(image, layout.CertificateTableEntryOffset + PortableExecutableLayout.CertificateTableEntrySize, layout.ContentLength);
+        hash.AppendData(new byte[Alignment.GetPadding(layout.ContentLength, TableAlignment)]);
         return hash.GetHashAndReset();
-
-        void AppendRange(long start, long end)
-        {
-            image.Position = start;
-            while (image.Position < end)
-            {
-                var part = buffer.AsSpan(0, (int)Math.Min(buffer.Length, end - image.Position));
-                image.ReadExactly(part);
-                hash.AppendData(part);
-            }
-        }
     }
 
     private static void UpdateHeaders(Stream image, PortableExecutableLayout layout, uint tableOffset, uint tableSize)
@@ -170,6 +158,4 @@ public sealed class PortableExecutableFormat : IAuthenticodeFormat
 
         return sum + (uint)image.Length;
     }
-
-    private static int GetPadding(long length) => (int)(-length & (TableAlignment - 1));
 }

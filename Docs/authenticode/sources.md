@@ -8,7 +8,7 @@ Every format rule in `SigningServer.Authenticode` and a public source for it. Pu
 
 This is a statement about the *knowledge*, not about how the code was developed: the original DLLs were analysed as well.
 Links are pinned. This table is the index; the full description of each rule with all its sources is in the specification:
-[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md).
+[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md).
 
 Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8ea6f52106845d7/src/` (MIT) ·
 **FCS** `github.com/Genbox/FastCodeSign/blob/c2e4aacb35ef0f53c64b4cd82b88a2d4dd937d82/Src/` (MIT) ·
@@ -43,5 +43,12 @@ Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8e
 | `ReadSignature` | Only the first entry counts | T | own test |
 | `ComputeChecksum` | 16 bit sum plus length | M | dotnet/runtime `PEBuilder.cs` `CalculateChecksum` |
 | `ImageData` | SpcPeImageData, `file` as `[0] EXPLICIT` | M, P | AUTHPE (structure, flag bits); WINE `wintrust/tests/asn.c#L310` (tag) |
+
+## Catalogs
+
+| Code | Rule | Class | Source |
+|---|---|---|---|
+| `CatalogFormat` | Catalog = SignedData over a CTL; the CTL is kept | M | [MS-CAESO] CertificateTrustList; RFC 2315 |
+| `EncodeUnsigned` | Unsigned form without algorithms, certificates and signers | M | ARC `Microsoft.DotNet.Build.Tasks.FileCatalog/` |
 
 No rule in the code is known only from the DLLs.

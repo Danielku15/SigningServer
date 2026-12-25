@@ -276,7 +276,7 @@ It is ported for the Signing Server for proper integration with the certificates
 
 ### SigningServer.Authenticode
 
-An own implementation of Authenticode signatures which does not need any Windows APIs. It is used for executables (`.exe`, `.dll`, `.sys`, `.arx`).
+An own implementation of Authenticode signatures which does not need any Windows APIs. It is used for executables (`.exe`, `.dll`, `.sys`, `.arx`) and catalogs (`.cat`).
 The file formats, their sources and the origin of the knowledge are described in [Docs/authenticode](Docs/authenticode/README.md).
 
 ### SigningServer.MsSign

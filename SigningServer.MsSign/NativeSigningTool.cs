@@ -22,7 +22,6 @@ public class NativeSigningTool : ISigningTool
         {
             ".msi",
             ".cab",
-            ".cat",
             ".ps1"
         };
 
@@ -40,7 +39,7 @@ public class NativeSigningTool : ISigningTool
 
     protected ILogger Logger { get; }
 
-    public virtual string FormatName => "Windows Installer, Cabinets, Catalogs and PowerShell";
+    public virtual string FormatName => "Windows Installer, Cabinets and PowerShell";
 
     public virtual IReadOnlyList<string> SupportedFileExtensions => NativeSupportedExtensions.ToArray();
     public virtual IReadOnlyList<string> SupportedHashAlgorithms => NativeSupportedHashAlgorithms.Keys.ToArray();

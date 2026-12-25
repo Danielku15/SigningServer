@@ -132,7 +132,7 @@ Sources of the module: [AUTHPE] for everything except the points named in SIG-14
 - **SIG-11** `version` is 1. ([AUTHPE])
 - **SIG-12** `digestAlgorithms` has exactly one entry. It equals `SignerInfo.digestAlgorithm`. ([AUTHPE])
 - **SIG-13** `contentInfo.contentType` is SPC_INDIRECT_DATA_OBJID and `content` holds an `SpcIndirectDataContent`. ([AUTHPE])
-  Catalogs use another content.
+  Catalogs use another content, see [catalog.md](catalog.md).
 - **SIG-14** The `SpcIndirectDataContent` SEQUENCE is placed directly into the `[0] EXPLICIT` content. It is not wrapped into an OCTET STRING, which
   is different from CMS. ([RFC2315] 7; [MUCRYPT] comment at the CmsVerify call: the content is a raw SEQUENCE, CMS would require an OCTET STRING; [EXP-A] 1 to 4)
 - **SIG-15** `certificates` holds the signing certificate and the intermediate certificates of its chain. The root is normally left out. ([AUTHPE])

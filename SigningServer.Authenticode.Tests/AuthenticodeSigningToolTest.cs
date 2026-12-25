@@ -14,7 +14,7 @@ namespace SigningServer.Authenticode.Tests;
 
 public class AuthenticodeSigningToolTest
 {
-    private static readonly string[] Extensions = ["exe", "dll", "sys", "arx"];
+    private static readonly string[] Extensions = ["exe", "dll", "sys", "arx", "cat"];
 
     private readonly AuthenticodeSigningTool _tool = new(NullLogger<AuthenticodeSigningTool>.Instance);
     private string _directory = null!;
@@ -78,7 +78,7 @@ public class AuthenticodeSigningToolTest
     }
 
     [Test]
-    public void SupportsExecutables()
+    public void SupportsAuthenticodeFormats()
     {
         _tool.IsFileSupported("Setup.EXE").Should().BeTrue();
         _tool.IsFileSupported("Setup.msi").Should().BeFalse();

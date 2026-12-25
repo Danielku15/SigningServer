@@ -33,14 +33,6 @@ public class NativeSigningToolTest : UnitTestBase
         await CanSignAsync(signingTool, Path.Combine(ExecutionDirectory, "SignFile_Works/unsigned/unsigned.msi"));
     }
 
-    [Test]
-    [DeploymentItem("TestFiles", "SignFile_Works")]
-    public async Task SignFile_Unsigned_Cat_Works()
-    {
-        var signingTool = CreateSignTool();
-        await CanSignAsync(signingTool, Path.Combine(ExecutionDirectory, "SignFile_Works/unsigned/unsigned.cat"));
-    }
-
     #endregion
 
     #region Signing Works (Sha1)
@@ -63,15 +55,6 @@ public class NativeSigningToolTest : UnitTestBase
         EnsureSignature(Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.msi"), Sha1Oid);
     }
 
-    [Test]
-    [DeploymentItem("TestFiles", "SignFile_Works_Sha1")]
-    public async Task SignFile_Unsigned_Cat_Works_Sha1()
-    {
-        var signingTool = CreateSignTool();
-        await CanSignAsync(signingTool, Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.cat"), "SHA1");
-        EnsureSignature(Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.cat"), Sha1Oid);
-    }
-
     #endregion
 
     #region Resign Fails
@@ -92,14 +75,6 @@ public class NativeSigningToolTest : UnitTestBase
         await CannotResignAsync(signingTool, Path.Combine(ExecutionDirectory, "NoResign_Fails/signed/signed.msi"));
     }
 
-    [Test]
-    [DeploymentItem("TestFiles", "NoResign_Fails")]
-    public async Task SignFile_Signed_Cat_NoResign_Fails()
-    {
-        var signingTool = CreateSignTool();
-        await CannotResignAsync(signingTool, Path.Combine(ExecutionDirectory, "NoResign_Fails/signed/signed.cat"));
-    }
-
     #endregion
 
     #region Resign Works
@@ -118,14 +93,6 @@ public class NativeSigningToolTest : UnitTestBase
     {
         var signingTool = CreateSignTool();
         await CanResignAsync(signingTool, Path.Combine(ExecutionDirectory, "Resign_Works/signed/signed.msi"));
-    }
-
-    [Test]
-    [DeploymentItem("TestFiles", "Resign_Works")]
-    public async Task SignFile_Signed_Cat_Resign_Works()
-    {
-        var signingTool = CreateSignTool();
-        await CanResignAsync(signingTool, Path.Combine(ExecutionDirectory, "Resign_Works/signed/signed.cat"));
     }
 
     #endregion

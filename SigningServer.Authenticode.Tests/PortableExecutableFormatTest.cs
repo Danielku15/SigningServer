@@ -12,10 +12,7 @@ namespace SigningServer.Authenticode.Tests;
 
 public class PortableExecutableFormatTest
 {
-    private static readonly PortableExecutableFormat Format = new();
-
-    private static readonly AuthenticodeSigner Signer =
-        new(TestCertificates.Rsa, TestCertificates.GetPrivateKey(TestCertificates.Rsa), HashAlgorithmName.SHA256);
+    private static readonly FormatTester Format = new(new PortableExecutableFormat());
 
     #region Digest
 
@@ -26,7 +23,7 @@ public class PortableExecutableFormatTest
         var bytes = image.ToArray();
         var (checksum, entry) = (image.ChecksumOffset, image.CertificateTableEntryOffset);
 
-        var signed = await SignAsync(bytes);
+        var signed = await Format.SignAsync(bytes);
 
         ReadDigest(image, signed).Should().Equal(SHA256.HashData(
             [.. bytes[..checksum], .. bytes[(checksum + 4)..entry], .. bytes[(entry + 8)..]]));
@@ -38,20 +35,20 @@ public class PortableExecutableFormatTest
         var image = new TestImage { Overlay = overlay };
         var bytes = image.ToArray();
 
-        var signed = await SignAsync(bytes);
+        var signed = await Format.SignAsync(bytes);
 
-        ReadDigest(image, signed).Should().Equal(ReadDigest(image, await SignAsync([.. bytes, .. new byte[8 - overlay]])));
-        IsSigned(signed).Should().BeTrue();
+        ReadDigest(image, signed).Should().Equal(ReadDigest(image, await Format.SignAsync([.. bytes, .. new byte[8 - overlay]])));
+        Format.IsSigned(signed).Should().BeTrue();
     }
 
     [Test]
     public async Task DigestCoversGapsBetweenSections()
     {
-        var signed = await SignAsync(new TestImage { Gap = 32 }.ToArray());
+        var signed = await Format.SignAsync(new TestImage { Gap = 32 }.ToArray());
 
         signed[TestImage.HeadersSize + TestImage.SectionSize + 8] ^= 1;
 
-        IsSigned(signed).Should().BeFalse();
+        Format.IsSigned(signed).Should().BeFalse();
     }
 
     #endregion
@@ -64,7 +61,7 @@ public class PortableExecutableFormatTest
         var image = new TestImage { Overlay = overlay };
         var bytes = image.ToArray();
 
-        var signed = await SignAsync(bytes);
+        var signed = await Format.SignAsync(bytes);
 
         var (offset, size) = ReadTableEntry(image, signed);
         offset.Should().Be((bytes.Length + 7) / 8 * 8);
@@ -80,8 +77,8 @@ public class PortableExecutableFormatTest
     {
         var image = new TestImage { Overlay = overlay };
 
-        var signed = await SignAsync(image.ToArray());
-        var unsigned = RemoveSignature(signed);
+        var signed = await Format.SignAsync(image.ToArray());
+        var unsigned = Format.RemoveSignature(signed);
 
         foreach (var file in new[] { signed, unsigned })
         {
@@ -101,20 +98,18 @@ public class PortableExecutableFormatTest
     public async Task ExistingSignatureIsReplaced()
     {
         var bytes = new TestImage { Overlay = 3 }.ToArray();
-        var other = new AuthenticodeSigner(TestCertificates.EcP256, TestCertificates.GetPrivateKey(TestCertificates.EcP256), HashAlgorithmName.SHA512);
+        var resigned = await Format.SignAsync(await Format.SignAsync(bytes, FormatTester.Ecdsa));
 
-        var resigned = await SignAsync(await SignAsync(bytes, other));
-
-        resigned.Should().Equal(await SignAsync(bytes));
+        resigned.Should().Equal(await Format.SignAsync(bytes));
     }
 
     [Test]
     public async Task AllCertificatesOfTheTableAreReplaced()
     {
         var image = new TestImage();
-        var signed = await SignAsync(image.ToArray());
+        var signed = await Format.SignAsync(image.ToArray());
 
-        var resigned = await SignAsync(AppendCertificate(image, signed, 0x0EF1));
+        var resigned = await Format.SignAsync(AppendCertificate(image, signed, 0x0EF1));
 
         resigned.Should().Equal(signed);
     }
@@ -122,14 +117,7 @@ public class PortableExecutableFormatTest
     [Test]
     public async Task FileIsUnchangedIfSigningFails()
     {
-        var bytes = new TestImage { Overlay = 3 }.ToArray();
-        using var file = TestImage.ToStream(bytes);
-        var signer = new AuthenticodeSigner(TestCertificates.Expired, TestCertificates.GetPrivateKey(TestCertificates.Expired), HashAlgorithmName.SHA256);
-
-        var sign = () => Format.SignAsync(file, signer, default);
-
-        await sign.Should().ThrowAsync<CryptographicException>();
-        file.ToArray().Should().Equal(bytes);
+        await Format.ShouldBeUnchangedIfSigningFails(new TestImage { Overlay = 3 }.ToArray());
     }
 
     [Test]
@@ -138,7 +126,7 @@ public class PortableExecutableFormatTest
         var image = new TestImage { Overlay = 3 };
         var bytes = image.ToArray();
 
-        var removed = RemoveSignature(await SignAsync(bytes));
+        var removed = Format.RemoveSignature(await Format.SignAsync(bytes));
 
         removed.AsSpan(image.ChecksumOffset, 4).Clear();
         removed.Should().Equal([.. bytes, 0, 0, 0, 0, 0]);
@@ -149,7 +137,7 @@ public class PortableExecutableFormatTest
     {
         var bytes = new TestImage().ToArray();
 
-        RemoveSignature(bytes).Should().Equal(bytes);
+        Format.RemoveSignature(bytes).Should().Equal(bytes);
     }
 
     #endregion
@@ -159,35 +147,35 @@ public class PortableExecutableFormatTest
     [Test]
     public async Task ChangedFileIsNotSigned()
     {
-        var signed = await SignAsync(new TestImage().ToArray());
-        IsSigned(signed).Should().BeTrue();
+        var signed = await Format.SignAsync(new TestImage().ToArray());
+        Format.IsSigned(signed).Should().BeTrue();
 
         signed[TestImage.HeadersSize] ^= 1;
 
-        IsSigned(signed).Should().BeFalse();
+        Format.IsSigned(signed).Should().BeFalse();
     }
 
     [Test]
     public async Task OnlyTheFirstCertificateCounts()
     {
         var image = new TestImage();
-        var signed = await SignAsync(image.ToArray());
+        var signed = await Format.SignAsync(image.ToArray());
 
-        IsSigned(AppendCertificate(image, signed, 0x0EF1)).Should().BeTrue();
+        Format.IsSigned(AppendCertificate(image, signed, 0x0EF1)).Should().BeTrue();
 
         signed[ReadTableEntry(image, signed).Offset + 6] = 1;
-        IsSigned(signed).Should().BeFalse();
+        Format.IsSigned(signed).Should().BeFalse();
     }
 
     [Test]
     public async Task OldRevisionIsAccepted()
     {
         var image = new TestImage();
-        var signed = await SignAsync(image.ToArray());
+        var signed = await Format.SignAsync(image.ToArray());
 
         signed[ReadTableEntry(image, signed).Offset + 5] = 1;
 
-        IsSigned(signed).Should().BeTrue();
+        Format.IsSigned(signed).Should().BeTrue();
     }
 
     #endregion
@@ -197,68 +185,46 @@ public class PortableExecutableFormatTest
     [Test]
     public void FilesOfOtherFormatsAreRejected()
     {
-        ShouldBeRejected([], "*incomplete*");
-        ShouldBeRejected(new byte[1024], "*not a PE image*");
+        Format.ShouldBeRejected([], "*incomplete*");
+        Format.ShouldBeRejected(new byte[1024], "*not a PE image*");
 
         var unknownMagic = new TestImage().ToArray();
         unknownMagic[0x40 + 24] = 0x07;
-        ShouldBeRejected(unknownMagic, "*0x107*");
+        Format.ShouldBeRejected(unknownMagic, "*0x107*");
     }
 
     [Test]
     public void ImagesWithoutSpaceForTheDirectoryEntryAreRejected()
     {
-        ShouldBeRejected(new TestImage { DirectoryCount = 4 }.ToArray(), "*no space*");
-        ShouldBeRejected(new TestImage { OptionalHeaderSize = 96 + 4 * 8 }.ToArray(), "*no space*");
+        Format.ShouldBeRejected(new TestImage { DirectoryCount = 4 }.ToArray(), "*no space*");
+        Format.ShouldBeRejected(new TestImage { OptionalHeaderSize = 96 + 4 * 8 }.ToArray(), "*no space*");
     }
 
     [Test]
     public async Task ImagesWithFiveDirectoriesAreAccepted()
     {
-        IsSigned(await SignAsync(new TestImage { DirectoryCount = 5 }.ToArray())).Should().BeTrue();
+        Format.IsSigned(await Format.SignAsync(new TestImage { DirectoryCount = 5 }.ToArray())).Should().BeTrue();
     }
 
     [Test]
     public void ImagesWithIncompleteSectionsAreRejected()
     {
-        ShouldBeRejected(new TestImage { MissingSectionBytes = 1 }.ToArray(), "*sections*incomplete*");
+        Format.ShouldBeRejected(new TestImage { MissingSectionBytes = 1 }.ToArray(), "*sections*incomplete*");
     }
 
     [Test]
     public async Task DataBehindTheTableIsRejected()
     {
-        ShouldBeRejected([.. await SignAsync(new TestImage().ToArray()), 0], "*not at the end*");
+        Format.ShouldBeRejected([.. await Format.SignAsync(new TestImage().ToArray()), 0], "*not at the end*");
     }
 
     [Test]
     public async Task TableOutsideOfTheFileIsRejected()
     {
-        ShouldBeRejected((await SignAsync(new TestImage().ToArray()))[..^8], "*not at the end*");
+        Format.ShouldBeRejected((await Format.SignAsync(new TestImage().ToArray()))[..^8], "*not at the end*");
     }
 
     #endregion
-
-    private static async Task<byte[]> SignAsync(byte[] image, AuthenticodeSigner? signer = null)
-    {
-        using var file = TestImage.ToStream(image);
-        await Format.SignAsync(file, signer ?? Signer, default);
-        return file.ToArray();
-    }
-
-    private static byte[] RemoveSignature(byte[] image)
-    {
-        using var file = TestImage.ToStream(image);
-        Format.RemoveSignature(file);
-        return file.ToArray();
-    }
-
-    private static bool IsSigned(byte[] image) => Format.IsSigned(new MemoryStream(image));
-
-    private static void ShouldBeRejected(byte[] image, string message)
-    {
-        var sign = () => SignAsync(image);
-        sign.Should().ThrowAsync<InvalidDataException>().WithMessage(message).Wait();
-    }
 
     private static (int Offset, int Size) ReadTableEntry(TestImage image, byte[] bytes) => (
         BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(image.CertificateTableEntryOffset)),

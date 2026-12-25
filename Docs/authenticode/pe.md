@@ -140,7 +140,7 @@ The structures are specified in [signature.md](signature.md). For PE:
   ([AUTHPE]; tag of `file`: **GAP G01 (filled, EXP)**, [EXP-A] 1 to 4)
 - **PE-42** The value is always these 11 bytes: `30 09 03 01 00 A0 04 A2 02 80 00`. That is an empty bit string and an empty file name. ([EXP-A] 1 to 4)
 - **PE-43** `flags` does not influence the digest, neither for signing nor for verifying. ([AUTHPE])
-  **GAP G22 (filled, S1 and EXP):** the bits are named in PE-41. Embedded signatures have no bit set. PE members of catalogs have bits 0 and 2 (`03 02 05 A0`).
+  **GAP G22 (filled, S1 and EXP):** the bits are named in PE-41. Embedded signatures have no bit set. PE members of catalogs have bits 0 and 2 (`03 02 05 A0`), see [catalog.md](catalog.md).
 - **PE-44** [AUTHPE] says that the file name is the text `<<<Obsolete>>>`. The examined files have an empty text. Write the empty one.
 - **PE-45** `messageDigest.digest` is the digest from PE-30 to PE-37.
 

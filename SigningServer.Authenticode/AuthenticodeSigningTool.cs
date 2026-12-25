@@ -27,7 +27,8 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
             [".exe"] = PortableExecutable,
             [".dll"] = PortableExecutable,
             [".sys"] = PortableExecutable,
-            [".arx"] = PortableExecutable
+            [".arx"] = PortableExecutable,
+            [".cat"] = new CatalogFormat()
         };
 
     private static readonly HashAlgorithmName[] HashAlgorithms =
@@ -38,7 +39,7 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
     private static readonly HttpClient TimestampClient = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     /// <inheritdoc />
-    public string FormatName => "Windows Portable Executables (PE)";
+    public string FormatName => "Windows Authenticode";
 
     /// <inheritdoc />
     public IReadOnlyList<string> SupportedFileExtensions => Formats.Keys.ToArray();

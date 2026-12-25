@@ -1,7 +1,5 @@
 ﻿using System;
 using System.Buffers.Binary;
-using System.IO;
-using System.Linq;
 using System.Text;
 
 namespace SigningServer.Authenticode.Tests;
@@ -58,15 +56,5 @@ internal sealed class TestImage
 
         void WriteUInt16(int offset, int value) => BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(offset), (ushort)value);
         void WriteUInt32(int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(offset), value);
-    }
-
-    /// <summary>
-    /// Creates a stream which can grow.
-    /// </summary>
-    public static MemoryStream ToStream(params byte[][] parts)
-    {
-        var stream = new MemoryStream();
-        stream.Write(parts.SelectMany(p => p).ToArray());
-        return stream;
     }
 }

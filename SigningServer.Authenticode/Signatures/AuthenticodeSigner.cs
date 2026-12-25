@@ -45,9 +45,7 @@ public sealed class AuthenticodeSigner(
     {
         EnsureCertificateIsValid();
 
-        // PKCS #7 excludes the tag and length of the content from the digest, unlike its successor CMS.
-        AsnDecoder.ReadEncodedValue(content.Encoded, AsnEncodingRules.DER, out var offset, out var length, out _);
-        var messageDigest = CryptographicOperations.HashData(hashAlgorithm, content.Encoded.AsSpan(offset, length));
+        var messageDigest = ComputeMessageDigest(hashAlgorithm, content.Encoded);
 
         // The attributes are signed as plain SET OF, but stored with the tag [0].
         var signedAttributes = new AsnWriter(AsnEncodingRules.DER);
@@ -109,6 +107,15 @@ public sealed class AuthenticodeSigner(
         }
 
         return writer.Encode();
+    }
+
+    /// <summary>
+    /// Computes the digest of a content without its tag and length. PKCS #7 excludes them, unlike its successor CMS.
+    /// </summary>
+    internal static byte[] ComputeMessageDigest(HashAlgorithmName hashAlgorithm, byte[] encodedContent)
+    {
+        AsnDecoder.ReadEncodedValue(encodedContent, AsnEncodingRules.BER, out var offset, out var length, out _);
+        return CryptographicOperations.HashData(hashAlgorithm, encodedContent.AsSpan(offset, length));
     }
 
     private static void WriteSignedAttributes(AsnWriter writer, Asn1Tag? tag, string contentType, byte[] messageDigest)

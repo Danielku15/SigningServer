@@ -28,7 +28,8 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
             [".dll"] = PortableExecutable,
             [".sys"] = PortableExecutable,
             [".arx"] = PortableExecutable,
-            [".cat"] = new CatalogFormat()
+            [".cat"] = new CatalogFormat(),
+            [".cab"] = new CabinetFormat()
         };
 
     private static readonly HashAlgorithmName[] HashAlgorithms =

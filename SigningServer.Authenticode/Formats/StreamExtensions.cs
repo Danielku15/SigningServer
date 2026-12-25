@@ -30,4 +30,27 @@ internal static class StreamExtensions
             hash.AppendData(part);
         }
     }
+
+    /// <summary>
+    /// Moves bytes within the stream. The old and the new range can overlap.
+    /// </summary>
+    public static void MoveRange(this Stream stream, long source, long target, long length)
+    {
+        if (source == target)
+        {
+            return;
+        }
+
+        var buffer = new byte[BufferSize];
+        for (long moved = 0; moved < length;)
+        {
+            var count = (int)Math.Min(buffer.Length, length - moved);
+            var offset = target < source ? moved : length - moved - count;
+            stream.Position = source + offset;
+            stream.ReadExactly(buffer, 0, count);
+            stream.Position = target + offset;
+            stream.Write(buffer, 0, count);
+            moved += count;
+        }
+    }
 }

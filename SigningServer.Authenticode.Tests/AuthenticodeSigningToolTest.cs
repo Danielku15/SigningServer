@@ -14,7 +14,7 @@ namespace SigningServer.Authenticode.Tests;
 
 public class AuthenticodeSigningToolTest
 {
-    private static readonly string[] Extensions = ["exe", "dll", "sys", "arx", "cat"];
+    private static readonly string[] Extensions = ["exe", "dll", "sys", "arx", "cat", "cab"];
 
     private readonly AuthenticodeSigningTool _tool = new(NullLogger<AuthenticodeSigningTool>.Instance);
     private string _directory = null!;

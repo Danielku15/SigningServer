@@ -8,7 +8,7 @@ Every format rule in `SigningServer.Authenticode` and a public source for it. Pu
 
 This is a statement about the *knowledge*, not about how the code was developed: the original DLLs were analysed as well.
 Links are pinned. This table is the index; the full description of each rule with all its sources is in the specification:
-[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md).
+[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md), [cabinet](cabinet.md).
 
 Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8ea6f52106845d7/src/` (MIT) ·
 **FCS** `github.com/Genbox/FastCodeSign/blob/c2e4aacb35ef0f53c64b4cd82b88a2d4dd937d82/Src/` (MIT) ·
@@ -50,5 +50,17 @@ Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8e
 |---|---|---|---|
 | `CatalogFormat` | Catalog = SignedData over a CTL; the CTL is kept | M | [MS-CAESO] CertificateTrustList; RFC 2315 |
 | `EncodeUnsigned` | Unsigned form without algorithms, certificates and signers | M | ARC `Microsoft.DotNet.Build.Tasks.FileCatalog/` |
+
+## Cabinets
+
+| Code | Rule | Class | Source |
+|---|---|---|---|
+| `CabinetHeader` | Header, reserve, names, positions in header and folder entries | M | [[MS-CAB]](https://download.microsoft.com/download/4/d/a/4da14f27-b4ef-4170-a6e6-5b1ef85b1baa/%5Bms-cab%5D.pdf) 2.1, 2.2 |
+| same | Constant 0x00100000, offset, size; message behind the cabinet | M | ARC `Microsoft.DotNet.SignCheckLibrary/Verification/CabSecurityInfoProvider.cs#L75-L87` |
+| `ReadReserve`, `WithSpaceForSignature` | Lengths of both parts, 20 byte block, other data kept | P, T | [ebourg, test with signtool](https://github.com/ebourg/jsign/issues/172#issuecomment-1703802148); own test |
+| `EnsurePartsAreContiguous` | Cabinets with gaps are refused | T | own test |
+| `AppendTo` | Digest without `reserved1` and the reference, with `iCabinet` | P, T | FCS `FastCodeSign/Handlers/CabFormatHandler.cs#L47`; own test |
+| `EncodeEnhancedHash` | Type 2.1.28 with moniker | P, T | FCS same file `#L95`; visible in every signed cabinet; class id in AUTHPE |
+| same | 2.5.1 = digest of `cbCabinet` | P, T | FCS same file `#L95`; name in `WinTrust.h`; own test |
 
 No rule in the code is known only from the DLLs.

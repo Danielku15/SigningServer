@@ -9,6 +9,7 @@ The specifications document and justify the implementation: a rule in the code h
 | [timestamp.md](timestamp.md) | RFC 3161 and older Authenticode timestamps | `SigningServer.Authenticode/Timestamps` |
 | [pe.md](pe.md) | exe, dll, sys, arx and other PE images | `SigningServer.Authenticode/Formats/PortableExecutable*.cs` |
 | [catalog.md](catalog.md) | cat: signing existing catalogs, creating catalogs | `SigningServer.Authenticode/Formats/CatalogFormat.cs` |
+| [cabinet.md](cabinet.md) | cab | `SigningServer.Authenticode/Formats/Cabinet*.cs` |
 | [sources.md](sources.md) | Index from the code to public sources of each rule | |
 
 The other formats still use the Windows APIs (`SigningServer.MsSign`, `SigningServer.ClickOnce`).

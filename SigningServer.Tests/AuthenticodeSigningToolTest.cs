@@ -88,6 +88,14 @@ public class AuthenticodeSigningToolTest : UnitTestBase
 
     [Test]
     [DeploymentItem("TestFiles", "SignFile_Works")]
+    public async Task SignFile_Unsigned_Cab_Works()
+    {
+        var signingTool = CreateSignTool();
+        await CanSignAsync(signingTool, Path.Combine(ExecutionDirectory, "SignFile_Works/unsigned/unsigned.cab"));
+    }
+
+    [Test]
+    [DeploymentItem("TestFiles", "SignFile_Works")]
     public async Task SignFile_Unsigned_Cat_Works()
     {
         var signingTool = CreateSignTool();
@@ -132,6 +140,15 @@ public class AuthenticodeSigningToolTest : UnitTestBase
         var signingTool = CreateSignTool();
         await CanSignAsync(signingTool, Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.arx"), "SHA1");
         EnsureSignature(Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.arx"), Sha1Oid);
+    }
+
+    [Test]
+    [DeploymentItem("TestFiles", "SignFile_Works_Sha1")]
+    public async Task SignFile_Unsigned_Cab_Works_Sha1()
+    {
+        var signingTool = CreateSignTool();
+        await CanSignAsync(signingTool, Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.cab"), "SHA1");
+        EnsureSignature(Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.cab"), Sha1Oid);
     }
 
     [Test]
@@ -181,6 +198,14 @@ public class AuthenticodeSigningToolTest : UnitTestBase
 
     [Test]
     [DeploymentItem("TestFiles", "NoResign_Fails")]
+    public async Task SignFile_Signed_Cab_NoResign_Fails()
+    {
+        var signingTool = CreateSignTool();
+        await CannotResignAsync(signingTool, Path.Combine(ExecutionDirectory, "NoResign_Fails/signed/signed.cab"));
+    }
+
+    [Test]
+    [DeploymentItem("TestFiles", "NoResign_Fails")]
     public async Task SignFile_Signed_Cat_NoResign_Fails()
     {
         var signingTool = CreateSignTool();
@@ -221,6 +246,14 @@ public class AuthenticodeSigningToolTest : UnitTestBase
     {
         var signingTool = CreateSignTool();
         await CanResignAsync(signingTool, Path.Combine(ExecutionDirectory, "Resign_Works/signed/signed.arx"));
+    }
+
+    [Test]
+    [DeploymentItem("TestFiles", "Resign_Works")]
+    public async Task SignFile_Signed_Cab_Resign_Works()
+    {
+        var signingTool = CreateSignTool();
+        await CanResignAsync(signingTool, Path.Combine(ExecutionDirectory, "Resign_Works/signed/signed.cab"));
     }
 
     [Test]

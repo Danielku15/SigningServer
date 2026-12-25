@@ -21,7 +21,6 @@ public class NativeSigningTool : ISigningTool
         new(StringComparer.OrdinalIgnoreCase)
         {
             ".msi",
-            ".cab",
             ".ps1"
         };
 
@@ -39,7 +38,7 @@ public class NativeSigningTool : ISigningTool
 
     protected ILogger Logger { get; }
 
-    public virtual string FormatName => "Windows Installer, Cabinets and PowerShell";
+    public virtual string FormatName => "Windows Installer and PowerShell";
 
     public virtual IReadOnlyList<string> SupportedFileExtensions => NativeSupportedExtensions.ToArray();
     public virtual IReadOnlyList<string> SupportedHashAlgorithms => NativeSupportedHashAlgorithms.Keys.ToArray();

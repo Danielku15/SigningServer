@@ -16,6 +16,8 @@ internal static class ObjectIdentifiers
     // Authenticode
     public const string SpcIndirectData = "1.3.6.1.4.1.311.2.1.4";
     public const string SpcPeImageData = "1.3.6.1.4.1.311.2.1.15";
+    public const string SpcLink = "1.3.6.1.4.1.311.2.1.28";
+    public const string EnhancedHash = "1.3.6.1.4.1.311.2.5.1";
     public const string AuthenticodeTimestampRequest = "1.3.6.1.4.1.311.3.2.1";
     public const string Rfc3161CounterSignature = "1.3.6.1.4.1.311.3.3.1";
 

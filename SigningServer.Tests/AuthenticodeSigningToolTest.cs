@@ -102,6 +102,14 @@ public class AuthenticodeSigningToolTest : UnitTestBase
         await CanSignAsync(signingTool, Path.Combine(ExecutionDirectory, "SignFile_Works/unsigned/unsigned.cat"));
     }
 
+    [Test]
+    [DeploymentItem("TestFiles", "SignFile_Works")]
+    public async Task SignFile_Unsigned_Msi_Works()
+    {
+        var signingTool = CreateSignTool();
+        await CanSignAsync(signingTool, Path.Combine(ExecutionDirectory, "SignFile_Works/unsigned/unsigned.msi"));
+    }
+
     #endregion
 
     #region Signing Works (Sha1)
@@ -160,6 +168,15 @@ public class AuthenticodeSigningToolTest : UnitTestBase
         EnsureSignature(Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.cat"), Sha1Oid);
     }
 
+    [Test]
+    [DeploymentItem("TestFiles", "SignFile_Works_Sha1")]
+    public async Task SignFile_Unsigned_Msi_Works_Sha1()
+    {
+        var signingTool = CreateSignTool();
+        await CanSignAsync(signingTool, Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.msi"), "SHA1");
+        EnsureSignature(Path.Combine(ExecutionDirectory, "SignFile_Works_Sha1/unsigned/unsigned.msi"), Sha1Oid);
+    }
+
     #endregion
 
     #region Resign Fails
@@ -212,6 +229,14 @@ public class AuthenticodeSigningToolTest : UnitTestBase
         await CannotResignAsync(signingTool, Path.Combine(ExecutionDirectory, "NoResign_Fails/signed/signed.cat"));
     }
 
+    [Test]
+    [DeploymentItem("TestFiles", "NoResign_Fails")]
+    public async Task SignFile_Signed_Msi_NoResign_Fails()
+    {
+        var signingTool = CreateSignTool();
+        await CannotResignAsync(signingTool, Path.Combine(ExecutionDirectory, "NoResign_Fails/signed/signed.msi"));
+    }
+
     #endregion
 
     #region Resign Works
@@ -262,6 +287,14 @@ public class AuthenticodeSigningToolTest : UnitTestBase
     {
         var signingTool = CreateSignTool();
         await CanResignAsync(signingTool, Path.Combine(ExecutionDirectory, "Resign_Works/signed/signed.cat"));
+    }
+
+    [Test]
+    [DeploymentItem("TestFiles", "Resign_Works")]
+    public async Task SignFile_Signed_Msi_Resign_Works()
+    {
+        var signingTool = CreateSignTool();
+        await CanResignAsync(signingTool, Path.Combine(ExecutionDirectory, "Resign_Works/signed/signed.msi"));
     }
 
     #endregion

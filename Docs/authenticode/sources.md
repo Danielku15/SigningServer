@@ -8,10 +8,11 @@ Every format rule in `SigningServer.Authenticode` and a public source for it. Pu
 
 This is a statement about the *knowledge*, not about how the code was developed: the original DLLs were analysed as well.
 Links are pinned. This table is the index; the full description of each rule with all its sources is in the specification:
-[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md), [cabinet](cabinet.md).
+[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md), [cabinet](cabinet.md), [installer](installer.md).
 
 Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8ea6f52106845d7/src/` (MIT) ·
 **FCS** `github.com/Genbox/FastCodeSign/blob/c2e4aacb35ef0f53c64b4cd82b88a2d4dd937d82/Src/` (MIT) ·
+**RELIC** `github.com/sassoftware/relic/blob/265decd3719d90d693665b63c13deeaec88016c7/lib/` (Apache-2.0) ·
 **WINE** `github.com/wine-mirror/wine/blob/4b6832c74120862389b8a273a68a00efd1fbc288/dlls/` (LGPL, forbids disassembly) ·
 **AUTHPE** [Windows Authenticode PE Signature Format](http://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
 
@@ -62,5 +63,21 @@ Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8e
 | `AppendTo` | Digest without `reserved1` and the reference, with `iCabinet` | P, T | FCS `FastCodeSign/Handlers/CabFormatHandler.cs#L47`; own test |
 | `EncodeEnhancedHash` | Type 2.1.28 with moniker | P, T | FCS same file `#L95`; visible in every signed cabinet; class id in AUTHPE |
 | same | 2.5.1 = digest of `cbCabinet` | P, T | FCS same file `#L95`; name in `WinTrust.h`; own test |
+
+## Installer packages
+
+| Code | Rule | Class | Source |
+|---|---|---|---|
+| `CompoundFiles/*` | Reading and writing compound files | M | [[MS-CFB]](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/53989ce4-7b05-4f8d-829b-d08d6148375b) |
+| `CompoundFileWriter` | The last sector must not be a chain of its own; the file ends with its last sector | T | own test |
+| `InstallerFormat.SignatureStream` | Stream `\5DigitalSignature` holds the bare PKCS#7 | M | ARC `Microsoft.DotNet.SignCheckLibrary/Verification/OleStorageSecurityInfoProvider.cs` |
+| `Read` | Class ids of installer packages | M, T | [Heath Stewart, Microsoft](https://devblogs.microsoft.com/setup/identifying-windows-installer-file-types/); own test |
+| `GetSortedChildren` | Order of the UTF-16LE name bytes | P, T | [Lureau 2013, found by testing](https://github.com/mtrojnar/osslsigncode/commit/a1abd3f11f45eab2bef70987d726978814bf9292); RELIC `authenticode/msiverify.go#L234`; own test |
+| `ComputeContentDigest` | Class id of every storage after its content | P, T | [ebourg 2023, found by testing](https://github.com/ebourg/jsign/issues/149#issuecomment-1574906757); own test |
+| same | `MsiDigitalSignatureEx` is digested at its sorted place | P, T | [osslsigncode PR 508](https://github.com/mtrojnar/osslsigncode/pull/508), checked with a file signed by Microsoft; own test |
+| `ComputePropertiesDigest` | `MsiDigitalSignatureEx` over names, sizes, class ids, state bits, times | P, T | RELIC `authenticode/msiverify.go#L209`; own test |
+| `SpcSipInfo` | SEQUENCE of version, GUID, five zeros | M | microsoft/msix-packaging `src/msix/PAL/Crypto/OpenSSL/SignatureCreator.cpp#L193-L205` |
+| `FormatId`, version 2 | Values for installer packages | M, P | GUID: microsoft/MSIX-Toolkit `wintrust.dll.ini`; version: visible in packages signed by signtool, FCS `FastCodeSign/Handlers/MsiFormatHandler.cs#L19` |
+| `EnsureStoragesAreNotEmpty` | Such packages cannot be signed | T | own test |
 
 No rule in the code is known only from the DLLs.

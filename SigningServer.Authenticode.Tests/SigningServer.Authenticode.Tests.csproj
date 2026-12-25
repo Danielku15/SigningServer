@@ -14,7 +14,7 @@
     <ProjectReference Include="..\SigningServer.Authenticode\SigningServer.Authenticode.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\SigningServer.Tests\TestFiles\**\*.exe;..\SigningServer.Tests\TestFiles\**\*.dll;..\SigningServer.Tests\TestFiles\**\*.sys;..\SigningServer.Tests\TestFiles\**\*.arx;..\SigningServer.Tests\TestFiles\**\*.cat;..\SigningServer.Tests\TestFiles\**\*.cab"
+    <None Include="..\SigningServer.Tests\TestFiles\**\*.exe;..\SigningServer.Tests\TestFiles\**\*.dll;..\SigningServer.Tests\TestFiles\**\*.sys;..\SigningServer.Tests\TestFiles\**\*.arx;..\SigningServer.Tests\TestFiles\**\*.cat;..\SigningServer.Tests\TestFiles\**\*.cab;..\SigningServer.Tests\TestFiles\**\*.msi"
           LinkBase="TestFiles" CopyToOutputDirectory="PreserveNewest" />
     <None Update="AuthenticodeTimestamp.der" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

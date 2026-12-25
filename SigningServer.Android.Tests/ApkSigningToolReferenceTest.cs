@@ -231,7 +231,8 @@ public class ApkSigningToolReferenceTest
 
         AssertVerifies(signed).Should().NotContain(Fingerprint(_pki.EcP256));
         AssertAligned(signed);
-        ZipFile.OpenRead(signed).Entries.Select(e => e.FullName).Should().NotContain(n => n.Contains("OTHER"));
+        using var archive = ZipFile.OpenRead(signed);
+        archive.Entries.Select(e => e.FullName).Should().NotContain(n => n.Contains("OTHER"));
     }
 
     [Test]
@@ -243,8 +244,11 @@ public class ApkSigningToolReferenceTest
         AssertAligned(await SignAsync(unsigned, _pki.Rsa));
     }
 
+    /// <summary>
+    /// Android can't verify the signature of APKs in the ZIP64 format, while apksigner creates and accepts them.
+    /// </summary>
     [Test]
-    public async Task ManyFiles_AreAccepted()
+    public async Task TooManyFiles_AreRejected()
     {
         var apk = CopyTestFile(MinSdk24);
         using (var archive = ZipFile.Open(apk, ZipArchiveMode.Update))
@@ -255,7 +259,18 @@ public class ApkSigningToolReferenceTest
             }
         }
 
-        AssertVerifies(await SignCopyAsync(apk, _pki.Rsa));
+        await FluentActions.Awaiting(() => SignCopyAsync(apk, _pki.Rsa)).Should()
+            .ThrowAsync<NotSupportedException>().WithMessage("*65534 files*");
+        File.Exists(apk + ".signed").Should().BeFalse();
+    }
+
+    [Test]
+    public async Task TooLargeExtraField_IsRejected()
+    {
+        var apk = CreateApkWithLibraries();
+        ZipPatcher.InsertLocalExtra(apk, "lib/arm64-v8a/liba.so", 60000);
+
+        await FluentActions.Awaiting(() => SignCopyAsync(apk, _pki.Rsa)).Should().ThrowAsync<InvalidDataException>();
     }
 
     [Test]

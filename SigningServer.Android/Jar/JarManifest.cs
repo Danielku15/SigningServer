@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 
 namespace SigningServer.Android.Jar;
@@ -12,6 +11,9 @@ namespace SigningServer.Android.Jar;
 /// <remarks>https://docs.oracle.com/en/java/javase/21/docs/specs/jar/jar.html#jar-manifest</remarks>
 internal sealed class JarManifest
 {
+    /// <summary>The highest size of a manifest which is read. Real ones have about 100 bytes per file.</summary>
+    public const int MaxSize = 128 * 1024 * 1024;
+
     private const int MaxLineLength = 70;
 
     public JarManifestSection Main { get; } = new();
@@ -113,8 +115,8 @@ internal sealed class JarManifest
     private static (string Name, string Value) ParseAttribute(byte[] line)
     {
         var text = Encoding.UTF8.GetString(line);
-        var separator = text.IndexOf(": ", StringComparison.Ordinal);
-        return separator > 0
+        var separator = text.IndexOf(':');
+        return separator > 0 && separator + 1 < text.Length && text[separator + 1] == ' '
             ? (text[..separator], text[(separator + 2)..])
             : throw new InvalidDataException($"Malformed JAR manifest: invalid line '{text}'");
     }
@@ -126,28 +128,28 @@ internal sealed class JarManifest
     private static List<byte[]> ReadLogicalLines(byte[] data)
     {
         var lines = new List<byte[]>();
+        var logicalLine = new MemoryStream();
         for (var start = 0; start < data.Length;)
         {
             var length = data.AsSpan(start).IndexOfAny((byte)'\r', (byte)'\n');
             var end = length < 0 ? data.Length : start + length;
-            var line = data[start..end];
+            var isContinuation = end > start && data[start] == ' ';
+            if (isContinuation && logicalLine.Length == 0)
+            {
+                throw new InvalidDataException("Malformed JAR manifest: misplaced continuation line");
+            }
+
+            if (!isContinuation && start > 0)
+            {
+                lines.Add(logicalLine.ToArray());
+                logicalLine.SetLength(0);
+            }
+
+            logicalLine.Write(data, isContinuation ? start + 1 : start, end - start - (isContinuation ? 1 : 0));
             start = end + (end + 1 < data.Length && data[end] == '\r' && data[end + 1] == '\n' ? 2 : 1);
-
-            if (line.Length > 0 && line[0] == ' ')
-            {
-                if (lines.Count == 0 || lines[^1].Length == 0)
-                {
-                    throw new InvalidDataException("Malformed JAR manifest: misplaced continuation line");
-                }
-
-                lines[^1] = [..lines[^1], ..line.AsSpan(1)];
-            }
-            else
-            {
-                lines.Add(line);
-            }
         }
 
+        lines.Add(logicalLine.ToArray());
         return lines;
     }
 }
@@ -158,30 +160,45 @@ internal sealed class JarManifest
 internal sealed class JarManifestSection
 {
     private readonly List<KeyValuePair<string, string>> _attributes = [];
+    private readonly Dictionary<string, int> _indexes = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<KeyValuePair<string, string>> Attributes => _attributes;
 
-    public string? this[string name] =>
-        _attributes.Where(a => IsNamed(a, name)).Select(a => a.Value).FirstOrDefault();
+    public string? this[string name] => _indexes.TryGetValue(name, out var index) ? _attributes[index].Value : null;
 
     public void Set(string name, string value)
     {
         var attribute = new KeyValuePair<string, string>(name, value);
-        var index = _attributes.FindIndex(a => IsNamed(a, name));
-        if (index < 0)
+        if (_indexes.TryAdd(name, _attributes.Count))
         {
             _attributes.Add(attribute);
         }
         else
         {
-            _attributes[index] = attribute;
+            _attributes[_indexes[name]] = attribute;
         }
     }
 
-    public void RemoveAll(Predicate<string> match) => _attributes.RemoveAll(a => match(a.Key));
+    public void RemoveAll(Predicate<string> match)
+    {
+        if (_attributes.RemoveAll(a => match(a.Key)) > 0)
+        {
+            UpdateIndexes();
+        }
+    }
 
-    public void SortByName() => _attributes.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+    public void SortByName()
+    {
+        _attributes.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+        UpdateIndexes();
+    }
 
-    private static bool IsNamed(KeyValuePair<string, string> attribute, string name) =>
-        attribute.Key.Equals(name, StringComparison.OrdinalIgnoreCase);
+    private void UpdateIndexes()
+    {
+        _indexes.Clear();
+        for (var i = 0; i < _attributes.Count; i++)
+        {
+            _indexes.Add(_attributes[i].Key, i);
+        }
+    }
 }

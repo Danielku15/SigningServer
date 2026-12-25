@@ -46,7 +46,7 @@ internal sealed class ZipWriter(Stream output)
             if (alignment > 1)
             {
                 extra = ZipAlignment.CreateExtra(extra, _position + header.Length, alignment);
-                BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(28), checked((ushort)extra.Length));
+                BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(28), (ushort)extra.Length);
             }
 
             WriteRaw(header);
@@ -82,7 +82,7 @@ internal sealed class ZipWriter(Stream output)
             Method = ZipEntry.MethodDeflated,
             Date = date,
             Time = time,
-            Crc32 = ComputeCrc32(content),
+            Crc32 = System.IO.Hashing.Crc32.HashToUInt32(content),
             CompressedSize = compressed.Length,
             UncompressedSize = content.Length,
             LocalHeaderOffset = _position
@@ -145,13 +145,9 @@ internal sealed class ZipWriter(Stream output)
     /// <param name="directoryOffset">The position of the central directory in the file.</param>
     /// <param name="directorySize">The size of the central directory.</param>
     /// <param name="comment">The archive comment.</param>
-    /// <param name="maxDirectoryOffset">
-    /// The highest position the central directory might get moved to, which influences the format of the records.
-    /// </param>
-    public byte[] EncodeEnd(long directoryOffset, long directorySize, byte[] comment, long maxDirectoryOffset = 0) => Encode(writer =>
+    public byte[] EncodeEnd(long directoryOffset, long directorySize, byte[] comment) => Encode(writer =>
     {
-        var isZip64 = _entries.Count >= ushort.MaxValue || directorySize >= uint.MaxValue ||
-                      long.Max(directoryOffset, maxDirectoryOffset) >= uint.MaxValue;
+        var isZip64 = IsZip64Required(directoryOffset, directorySize);
         if (isZip64)
         {
             writer.Write(ZipReader.Zip64EndSignature);
@@ -171,7 +167,6 @@ internal sealed class ZipWriter(Stream output)
             writer.Write(1u);
         }
 
-        // Verifiers of APK signatures only adjust the ZIP64 offset, so the other one must not contain a real value.
         var count = isZip64 ? ushort.MaxValue : (ushort)_entries.Count;
         writer.Write(ZipReader.EndSignature);
         writer.Write((ushort)0);
@@ -183,6 +178,12 @@ internal sealed class ZipWriter(Stream output)
         writer.Write((ushort)comment.Length);
         writer.Write(comment);
     });
+
+    /// <summary>
+    /// Whether the archive exceeds the limits of the original ZIP format with a central directory at the given position.
+    /// </summary>
+    public bool IsZip64Required(long directoryOffset, long directorySize) =>
+        _entries.Count >= ushort.MaxValue || directorySize >= uint.MaxValue || directoryOffset >= uint.MaxValue;
 
     private static void WriteCentralHeader(BinaryWriter writer, ZipEntry entry)
     {
@@ -249,20 +250,5 @@ internal sealed class ZipWriter(Stream output)
         {
             WriteRaw(buffer.AsSpan(0, read));
         }
-    }
-
-    private static uint ComputeCrc32(ReadOnlySpan<byte> data)
-    {
-        var crc = uint.MaxValue;
-        foreach (var b in data)
-        {
-            crc ^= b;
-            for (var i = 0; i < 8; i++)
-            {
-                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
-            }
-        }
-
-        return ~crc;
     }
 }

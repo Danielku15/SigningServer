@@ -71,6 +71,98 @@ public class ZipReaderTest
     }
 
     [Test]
+    public void MoreEntriesThanDeclared_AreRejected()
+    {
+        var input = JarBuilder.Create(Path.Combine(_root, "in.zip"));
+        ZipPatcher.PatchEnd(input, 10, [1, 0]);
+
+        FluentActions.Invoking(() => new ZipReader(input)).Should().Throw<InvalidDataException>().WithMessage("*more entries*");
+    }
+
+    [TestCase(14, TestName = "DifferentLocalHeader_IsRejected(checksum)")]
+    [TestCase(18, TestName = "DifferentLocalHeader_IsRejected(compressed size)")]
+    [TestCase(22, TestName = "DifferentLocalHeader_IsRejected(uncompressed size)")]
+    public void DifferentLocalHeader_IsRejected(int offset)
+    {
+        var input = JarBuilder.Create(Path.Combine(_root, "in.zip"));
+        ZipPatcher.PatchLocalHeader(input, "com/example/data.bin", offset, [1]);
+        using var reader = new ZipReader(input);
+        var entry = reader.Entries.Single(e => e.Name == "com/example/data.bin");
+
+        reader.Invoking(r => r.ReadContent(entry)).Should().Throw<InvalidDataException>();
+        reader.Invoking(r => r.OpenLocalRecord(entry)).Should().Throw<InvalidDataException>();
+    }
+
+    [Test]
+    public void WrongChecksum_IsOnlyRejectedOnRequest()
+    {
+        var input = JarBuilder.Create(Path.Combine(_root, "in.zip"));
+        ZipPatcher.PatchLocalHeader(input, "com/example/data.bin", 14, [1, 2, 3, 4]);
+        ZipPatcher.PatchCentralHeader(input, "com/example/data.bin", 16, [1, 2, 3, 4]);
+        using var reader = new ZipReader(input);
+        var entry = reader.Entries.Single(e => e.Name == "com/example/data.bin");
+
+        using (var content = reader.OpenContent(entry))
+        {
+            content.CopyTo(Stream.Null);
+        }
+
+        using var verified = reader.OpenContent(entry, true);
+        verified.Invoking(v => v.CopyTo(Stream.Null)).Should().Throw<InvalidDataException>().WithMessage("*checksum*");
+    }
+
+    [Test]
+    public void OverlappingEntries_AreRejected()
+    {
+        var input = JarBuilder.Create(Path.Combine(_root, "in.zip"), null, archive =>
+        {
+            JarBuilder.Add(archive, "a.txt", "content", CompressionLevel.NoCompression);
+            JarBuilder.Add(archive, "b.txt", "content", CompressionLevel.NoCompression);
+        });
+        // Makes the content of the first entry include the whole second entry.
+        var size = BitConverter.GetBytes(7 + ZipReader.LocalHeaderSize + 5 + 7);
+        foreach (var offset in new[] { 18, 22 })
+        {
+            ZipPatcher.PatchLocalHeader(input, "a.txt", offset, size);
+            ZipPatcher.PatchCentralHeader(input, "a.txt", offset + 2, size);
+        }
+
+        using var reader = new ZipReader(input);
+        reader.Invoking(r => r.GetEntriesByOffset(_ => true)).Should().Throw<InvalidDataException>().WithMessage("*overlaps with another entry*");
+    }
+
+    [TestCase(long.MaxValue, 100)]
+    [TestCase(100, long.MaxValue)]
+    [TestCase(int.MaxValue, 0)]
+    public void ExtremeZip64Values_AreRejected(long directorySize, long directoryOffset)
+    {
+        var input = Path.Combine(_root, "in.zip");
+        using (var output = File.Create(input))
+        {
+            var writer = new BinaryWriter(output);
+            writer.Write(ZipReader.Zip64EndSignature);
+            writer.Write(44L);
+            writer.Write(45 | 45 << 16);
+            writer.Write(0L);
+            writer.Write(1L);
+            writer.Write(1L);
+            writer.Write(directorySize);
+            writer.Write(directoryOffset);
+            writer.Write(ZipReader.Zip64LocatorSignature);
+            writer.Write(0);
+            writer.Write(0L);
+            writer.Write(1);
+            writer.Write(ZipReader.EndSignature);
+            writer.Write(0);
+            writer.Write(-1);
+            writer.Write(-1L);
+            writer.Write((short)0);
+        }
+
+        FluentActions.Invoking(() => new ZipReader(input)).Should().Throw<InvalidDataException>();
+    }
+
+    [Test]
     public void DamagedFiles_OnlyCauseInvalidDataException()
     {
         var original = File.ReadAllBytes(JarBuilder.Create(Path.Combine(_root, "in.zip")));

@@ -49,7 +49,8 @@ public class JarSigningToolReferenceTest
         JarBuilder.ReadText(signed, "META-INF/MANIFEST.MF").Should().Contain($"{digestName}-Digest: ");
     }
 
-    [Test]
+    /// <remarks>The certificate store of Windows only supports DSA keys up to 1024 bits.</remarks>
+    [Test, Platform(Exclude = "Win")]
     public async Task DsaCertificate_IsAccepted()
     {
         var keyStore = NewFile("p12");
@@ -235,6 +236,22 @@ public class JarSigningToolReferenceTest
 
         (await File.ReadAllBytesAsync(signed)).Take(script.Length).Should().Equal(script);
         AssertVerifies(signed);
+    }
+
+    /// <summary>
+    /// Readers processing the file from the start would otherwise find other content than what was signed.
+    /// </summary>
+    [Test]
+    public async Task HiddenEntriesInFront_AreRemoved()
+    {
+        var hidden = JarBuilder.Create(NewFile("jar"), addEntries: a => JarBuilder.Add(a, "Hidden.class", "hidden"));
+        var jar = JarBuilder.Create(NewFile("jar"));
+        await File.WriteAllBytesAsync(jar, [..await File.ReadAllBytesAsync(hidden), ..await File.ReadAllBytesAsync(jar)]);
+
+        var signed = await SignAsync(jar, _pki.Rsa);
+
+        AssertVerifies(signed);
+        (await File.ReadAllBytesAsync(signed)).AsSpan().IndexOf("Hidden.class"u8).Should().Be(-1);
     }
 
     [Test]

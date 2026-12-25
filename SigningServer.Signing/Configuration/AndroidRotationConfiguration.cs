@@ -34,6 +34,7 @@ public class AndroidRotationConfiguration
 
     /// <summary>
     /// The lowest Android version (API level) on which the current certificate is used.
+    /// Only 28 or values from 33 on are possible.
     /// </summary>
     public int MinSdkVersion { get; set; } = AndroidSigningRotation.DefaultMinSdkVersion;
 
@@ -56,10 +57,10 @@ public class AndroidRotationConfiguration
                 $"The previous certificate '{nested}' has its own AndroidRotation, list all previous certificates in the {nameof(PreviousCertificates)} of the current certificate instead (oldest first)");
         }
 
-        if (MinSdkVersion < LowestMinSdkVersion)
+        if (MinSdkVersion != LowestMinSdkVersion && MinSdkVersion < AndroidSigningRotation.DefaultMinSdkVersion)
         {
             throw new InvalidConfigurationException(
-                $"The {nameof(MinSdkVersion)} of AndroidRotation is {MinSdkVersion} but Android supports the rotation of certificates only since API level {LowestMinSdkVersion}");
+                $"The {nameof(MinSdkVersion)} of AndroidRotation is {MinSdkVersion} but APKs can only contain a rotation for API level {LowestMinSdkVersion} or for {AndroidSigningRotation.DefaultMinSdkVersion} and higher");
         }
 
         if (!string.IsNullOrEmpty(LineageFile) && !File.Exists(LineageFile))

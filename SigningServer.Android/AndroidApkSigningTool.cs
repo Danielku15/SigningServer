@@ -21,7 +21,7 @@ public class AndroidApkSigningTool : ISigningTool
     // These entries describe the previous signature or file layout.
     private static readonly HashSet<string> ObsoleteEntries = ["stamp-cert-sha256", "pinlist.meta"];
 
-    // Leaves enough space for the signing block when deciding on the ZIP format before it is created.
+    // Leaves enough space for the signing block when checking the size limit before it is created.
     private const int MaxSigningBlockSize = 64 * 1024 * 1024;
 
     private static readonly HashSet<string> ApkSupportedExtension =
@@ -63,7 +63,7 @@ public class AndroidApkSigningTool : ISigningTool
             {
                 var manifestEntry = input.Entries.FirstOrDefault(e => e.Name == AndroidManifest.EntryName) ??
                                     throw new InvalidDataException($"The APK has no {AndroidManifest.EntryName}");
-                var minSdkVersion = AndroidManifest.GetMinSdkVersion(input.ReadContent(manifestEntry));
+                var minSdkVersion = AndroidManifest.GetMinSdkVersion(input.ReadContent(manifestEntry, AndroidManifest.MaxSize));
                 var plan = await CreatePlanAsync(signFileRequest, minSdkVersion);
                 await SignAsync(input, outputFileName, outputSignatureFileName, plan, minSdkVersion, cancellationToken);
             }
@@ -121,8 +121,12 @@ public class AndroidApkSigningTool : ISigningTool
 
         var signingBlockOffset = writer.Position;
         var directory = writer.EncodeDirectory();
-        byte[] EncodeEnd(long directoryOffset) =>
-            writer.EncodeEnd(directoryOffset, directory.Length, input.Comment, signingBlockOffset + MaxSigningBlockSize);
+        if (writer.IsZip64Required(signingBlockOffset + MaxSigningBlockSize, directory.Length))
+        {
+            throw new NotSupportedException("Android does not support APKs with more than 65534 files or a size of 4 GB");
+        }
+
+        byte[] EncodeEnd(long directoryOffset) => writer.EncodeEnd(directoryOffset, directory.Length, input.Comment);
 
         var digests = new Dictionary<HashAlgorithmName, byte[]>();
         byte[] GetContentDigest(HashAlgorithmName hashAlgorithm)
@@ -154,10 +158,7 @@ public class AndroidApkSigningTool : ISigningTool
         CancellationToken cancellationToken)
     {
         var hashAlgorithm = GetV1HashAlgorithm(signer, minSdkVersion);
-        var entries = input.Entries
-            .Where(e => !IsApkSignatureRelated(e.Name) && !ObsoleteEntries.Contains(e.Name))
-            .OrderBy(e => e.LocalHeaderOffset)
-            .ToList();
+        var entries = input.GetEntriesByOffset(e => !IsApkSignatureRelated(e.Name) && !ObsoleteEntries.Contains(e.Name));
         var digests = new List<KeyValuePair<string, byte[]>>(entries.Count);
         foreach (var entry in entries)
         {
@@ -172,7 +173,7 @@ public class AndroidApkSigningTool : ISigningTool
         }
 
         var manifestEntry = input.Entries.FirstOrDefault(e => e.Name == JarSignature.ManifestName);
-        var (manifest, signatureFile) = JarSignature.Create(manifestEntry == null ? null : input.ReadContent(manifestEntry),
+        var (manifest, signatureFile) = JarSignature.Create(manifestEntry == null ? null : input.ReadContent(manifestEntry, JarManifest.MaxSize),
             digests, new JarSignatureOptions
             {
                 HashAlgorithm = hashAlgorithm,

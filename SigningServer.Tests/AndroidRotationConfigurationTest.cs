@@ -135,6 +135,9 @@ public class AndroidRotationConfigurationTest
 
     [TestCase(27, false)]
     [TestCase(28, true)]
+    [TestCase(29, false)]
+    [TestCase(32, false)]
+    [TestCase(33, true)]
     public async Task Load_ChecksMinSdkVersion(int minSdkVersion, bool isValid)
     {
         using var remote = new RemoteCertificate("current");
@@ -148,7 +151,7 @@ public class AndroidRotationConfigurationTest
         }
         else
         {
-            await AssertInvalidAsync(remote.Configuration, "*MinSdkVersion*27*28*");
+            await AssertInvalidAsync(remote.Configuration, $"*MinSdkVersion*{minSdkVersion}*28*33*");
         }
     }
 
@@ -202,7 +205,7 @@ public class AndroidRotationConfigurationTest
         using var previous = new RemoteCertificate("previous");
         remote.Configuration.AndroidRotation = CreateRotation(oldest, previous);
         remote.Configuration.AndroidRotation.LineageFile = _lineageFile;
-        remote.Configuration.AndroidRotation.MinSdkVersion = 30;
+        remote.Configuration.AndroidRotation.MinSdkVersion = 34;
         await remote.Configuration.LoadCertificateAsync(NullLogger.Instance, null);
 
         var clone = await remote.Configuration.CloneForSigningAsync(new NullLogger<CertificateConfiguration>(),
@@ -210,7 +213,7 @@ public class AndroidRotationConfigurationTest
 
         var rotation = clone.AndroidRotation!;
         rotation.LineageFile.Should().Be(_lineageFile);
-        rotation.MinSdkVersion.Should().Be(30);
+        rotation.MinSdkVersion.Should().Be(34);
         rotation.PreviousCertificates.Select(c => c.Certificate!.Subject).Should().Equal("CN=oldest", "CN=previous");
         rotation.PreviousCertificates[0].Certificate.Should().NotBeSameAs(oldest.Configuration.Certificate);
         rotation.PreviousCertificates[0].PrivateKey.Should().NotBeSameAs(oldest.Configuration.PrivateKey);

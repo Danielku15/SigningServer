@@ -6,6 +6,7 @@
     <IsPublishable>false</IsPublishable>
 	</PropertyGroup>
 	<ItemGroup>
+    <PackageReference Include="System.IO.Hashing" Version="9.0.23" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.23" />
 	</ItemGroup>
 	<ItemGroup>

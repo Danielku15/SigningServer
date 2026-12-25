@@ -39,7 +39,8 @@ public record AndroidSigningRotation(IReadOnlyList<SigningIdentity> PreviousSign
     public string? LineageFile { get; init; }
 
     /// <summary>
-    /// The lowest API level on which the current certificate is used.
+    /// The lowest API level on which the current certificate is used. Values below 33 are treated as 28, as APKs
+    /// can't contain a rotation for the versions in between.
     /// </summary>
     public int MinSdkVersion { get; init; } = DefaultMinSdkVersion;
 }

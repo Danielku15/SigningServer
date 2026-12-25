@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Update issue
         run: |
-          .github/scripts/check-apksig-upstream.sh > changes.md
+          bash .github/scripts/check-apksig-upstream.sh > changes.md
           if [ ! -s changes.md ]; then
             echo "No new changes"
             exit 0

@@ -165,7 +165,7 @@ specific settings are nested in the `"SigningServer` key.
                         }
                     ],
                     "LineageFile": "", // Optional path to a lineage file created with "apksigner rotate", by default the lineage is created from the PreviousCertificates
-                    "MinSdkVersion": 33 // The lowest Android version (API level) on which the current certificate is used (default: 33, minimum: 28)
+                    "MinSdkVersion": 33 // The lowest Android version (API level) on which the current certificate is used (default: 33, also possible: 28 or values above 33)
                 }
             }
         ]

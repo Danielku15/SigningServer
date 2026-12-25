@@ -16,6 +16,12 @@ internal static class AndroidManifest
 {
     public const string EntryName = "AndroidManifest.xml";
 
+    /// <summary>The highest size of a manifest which is read. Real ones are smaller than 1 MB.</summary>
+    public const int MaxSize = 32 * 1024 * 1024;
+
+    // Longer strings can't be an element or value of interest.
+    private const int MaxStringLength = 1024;
+
     private const ushort ChunkStringPool = 0x0001;
     private const ushort ChunkXml = 0x0003;
     private const ushort ChunkStartElement = 0x0102;
@@ -187,7 +193,7 @@ internal static class AndroidManifest
         {
             ReadUtf8Length(ref text);
             var length = ReadUtf8Length(ref text);
-            return Encoding.UTF8.GetString(text[..length]);
+            return Encoding.UTF8.GetString(text[..length][..int.Min(length, MaxStringLength)]);
         }
 
         int charCount = UInt16(text, 0);
@@ -198,7 +204,7 @@ internal static class AndroidManifest
             text = text[2..];
         }
 
-        return Encoding.Unicode.GetString(text[..checked(charCount * 2)]);
+        return Encoding.Unicode.GetString(text[..checked(charCount * 2)][..(int.Min(charCount, MaxStringLength) * 2)]);
     }
 
     private static int ReadUtf8Length(ref ReadOnlySpan<byte> text)

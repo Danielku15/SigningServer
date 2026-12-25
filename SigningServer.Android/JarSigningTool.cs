@@ -66,14 +66,11 @@ public class JarSigningTool : ISigningTool
         try
         {
             using var input = new ZipReader(signFileRequest.InputFilePath);
-            var entries = input.Entries
-                .Where(e => !JarSignature.IsSignatureRelated(e.Name))
-                .OrderBy(e => e.LocalHeaderOffset)
-                .ToList();
+            var entries = input.GetEntriesByOffset(e => !JarSignature.IsSignatureRelated(e.Name));
             var manifestEntry = input.Entries.FirstOrDefault(e =>
                 e.Name.Equals(JarSignature.ManifestName, StringComparison.OrdinalIgnoreCase));
             var (manifest, signatureFile) = JarSignature.Create(
-                manifestEntry == null ? null : input.ReadContent(manifestEntry),
+                manifestEntry == null ? null : input.ReadContent(manifestEntry, JarManifest.MaxSize),
                 ComputeDigests(input, entries, hashAlgorithm, cancellationToken),
                 new JarSignatureOptions { HashAlgorithm = hashAlgorithm, CreatedBy = JarSignature.CreatedBy });
             var signatureBlock = await JarSignatureBlock.CreateAsync(signatureFile, certificate,
@@ -118,14 +115,14 @@ public class JarSigningTool : ISigningTool
                                     input.Entries.Any(e => JarSignature.IsSignatureBlock(e.Name)));
     }
 
-    private static List<KeyValuePair<string, byte[]>> ComputeDigests(ZipReader input, List<ZipEntry> entries,
+    private static List<KeyValuePair<string, byte[]>> ComputeDigests(ZipReader input, IReadOnlyList<ZipEntry> entries,
         HashAlgorithmName hashAlgorithm, CancellationToken cancellationToken)
     {
         var digests = new List<KeyValuePair<string, byte[]>>(entries.Count);
         foreach (var entry in entries.Where(e => !e.IsDirectory))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var content = input.OpenContent(entry);
+            using var content = input.OpenContent(entry, true);
             digests.Add(new(entry.Name, CryptographicOperations.HashData(hashAlgorithm, content)));
         }
 

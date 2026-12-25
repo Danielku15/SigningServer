@@ -70,6 +70,7 @@ As a result Signing Server implements this behavior:
     * Uncompressed native libraries are aligned to 16 KB, other uncompressed files to 4 bytes.
     * All existing signatures are replaced when a signed file is signed again. The automatic v2 and v3 signatures of debug builds are ignored when checking whether a file is already signed.
     * If the certificate was changed, the previous certificates can be configured (`AndroidRotation`). The new certificate is then used on Android 13 and newer (scheme v3.1), and the oldest one on all other versions.
+    * APKs with 65535 or more files or a size of 4 GB are rejected, as Android can't verify their signature.
     * Not supported are hybrid signatures with post-quantum keys (v3.2, v4.2), source stamps and lists of pinned files. The data of the latter two is removed when signing, as it would be wrong.
 * `.aab`
     * For simplicity reasons they will be treated exactly like `.jar` files. 

@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.IO.Hashing;
 using System.Linq;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -42,8 +43,26 @@ internal sealed class ZipReader : IDisposable
     /// <summary>The archive comment.</summary>
     public byte[] Comment { get; private set; } = [];
 
-    /// <summary>The number of bytes before the first entry, e.g. the launcher script of an executable JAR.</summary>
-    public long PrefixLength => Entries.Count == 0 ? 0 : Entries.Min(e => e.LocalHeaderOffset);
+    /// <summary>
+    /// Gets the entries matching the filter in the order of their data in the file.
+    /// </summary>
+    /// <exception cref="InvalidDataException">Entries share the same data, which is used to create ZIP bombs.</exception>
+    public IReadOnlyList<ZipEntry> GetEntriesByOffset(Func<ZipEntry, bool> filter)
+    {
+        var entries = Entries.Where(filter).OrderBy(e => e.LocalHeaderOffset).ToList();
+        long previousEnd = 0;
+        foreach (var entry in entries)
+        {
+            if (entry.LocalHeaderOffset < previousEnd)
+            {
+                throw new InvalidDataException($"ZIP entry '{entry.Name}' overlaps with another entry");
+            }
+
+            previousEnd = LocateLocalRecord(entry).End;
+        }
+
+        return entries;
+    }
 
     /// <exception cref="InvalidDataException">The file is not a valid ZIP archive.</exception>
     public ZipReader(string path)
@@ -65,7 +84,9 @@ internal sealed class ZipReader : IDisposable
     /// Opens the uncompressed content of the entry.
     /// Reading fails if the content does not have the size declared in the archive.
     /// </summary>
-    public Stream OpenContent(ZipEntry entry)
+    /// <param name="entry">The entry to read.</param>
+    /// <param name="verifyChecksum">Whether reading also fails on a wrong checksum. Android does not check it, Java does.</param>
+    public Stream OpenContent(ZipEntry entry, bool verifyChecksum = false)
     {
         var dataOffset = LocateLocalRecord(entry).DataOffset;
         var raw = new FileSection(_file, dataOffset, entry.CompressedSize);
@@ -75,11 +96,20 @@ internal sealed class ZipReader : IDisposable
             ZipEntry.MethodDeflated => new DeflateStream(raw, CompressionMode.Decompress),
             _ => throw new InvalidDataException($"Unsupported compression method {entry.Method} for ZIP entry '{entry.Name}'")
         };
-        return new SizeCheckingStream(content, entry);
+        return new CheckedStream(content, entry, verifyChecksum);
     }
 
-    public byte[] ReadContent(ZipEntry entry)
+    /// <summary>
+    /// Reads the whole content into memory.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The content is damaged or larger than the given size.</exception>
+    public byte[] ReadContent(ZipEntry entry, int maxSize = int.MaxValue)
     {
+        if (entry.UncompressedSize > maxSize)
+        {
+            throw new InvalidDataException($"ZIP entry '{entry.Name}' is too large");
+        }
+
         using var content = OpenContent(entry);
         using var memory = new MemoryStream();
         content.CopyTo(memory);
@@ -102,7 +132,16 @@ internal sealed class ZipReader : IDisposable
     public byte[]? TryReadBeforeCentralDirectory(long distance, int count) =>
         distance < count || distance > CentralDirectoryOffset ? null : ReadExactly(CentralDirectoryOffset - distance, count);
 
-    public Stream OpenPrefix() => new FileSection(_file, 0, PrefixLength);
+    /// <summary>
+    /// Opens the data in front of the first entry, e.g. the launcher script of an executable JAR. It is empty if the
+    /// data consists of entries not listed in the archive, as some readers would treat them as part of it.
+    /// </summary>
+    public Stream OpenPrefix()
+    {
+        var length = Entries.Count == 0 ? 0 : Entries.Min(e => e.LocalHeaderOffset);
+        var isHiddenEntry = length >= 4 && UInt32(ReadExactly(0, 4), 0) == LocalHeaderSignature;
+        return new FileSection(_file, 0, isHiddenEntry ? 0 : length);
+    }
 
     public void Dispose() => _file.Dispose();
 
@@ -128,21 +167,49 @@ internal sealed class ZipReader : IDisposable
         var extraOffset = entry.LocalHeaderOffset + header.Length;
         var extraLength = UInt16(header, 28);
         var extra = ReadExactly(extraOffset, extraLength);
-        var dataOffset = extraOffset + extraLength;
-        var end = dataOffset + entry.CompressedSize;
-        if (usesDescriptor && end <= CentralDirectoryOffset)
+        if (!usesDescriptor)
         {
-            var hasSignature = end + 4 <= CentralDirectoryOffset && UInt32(ReadExactly(end, 4), 0) == DataDescriptorSignature;
-            var isZip64 = FindExtra(extra, Zip64ExtraId) != null;
-            end += (hasSignature ? 4 : 0) + (isZip64 ? 20 : 12);
+            EnsureLocalHeaderMatches(entry, header, extra);
         }
 
-        if (end > CentralDirectoryOffset)
+        var dataOffset = extraOffset + extraLength;
+        if (entry.CompressedSize > CentralDirectoryOffset - dataOffset)
         {
             throw new InvalidDataException($"ZIP entry '{entry.Name}' overlaps with the central directory");
         }
 
+        var end = dataOffset + entry.CompressedSize;
+        if (usesDescriptor)
+        {
+            var hasSignature = end + 4 <= CentralDirectoryOffset && UInt32(ReadExactly(end, 4), 0) == DataDescriptorSignature;
+            var isZip64 = FindExtra(extra, Zip64ExtraId) != null || long.Max(entry.CompressedSize, entry.UncompressedSize) > uint.MaxValue;
+            end += (hasSignature ? 4 : 0) + (isZip64 ? 20 : 12);
+            if (end > CentralDirectoryOffset)
+            {
+                throw new InvalidDataException($"ZIP entry '{entry.Name}' overlaps with the central directory");
+            }
+        }
+
         return (header, extra, dataOffset, end);
+    }
+
+    /// <summary>
+    /// Ensures that readers relying on the local header get the same content as the ones using the central directory.
+    /// </summary>
+    private static void EnsureLocalHeaderMatches(ZipEntry entry, byte[] header, byte[] extra)
+    {
+        long compressedSize = UInt32(header, 18), uncompressedSize = UInt32(header, 22);
+        if (FindExtra(extra, Zip64ExtraId) is { } zip64)
+        {
+            var values = extra.AsSpan(zip64.Offset + 4, zip64.Length - 4);
+            uncompressedSize = ResolveZip64(uncompressedSize, ref values, entry.Name);
+            compressedSize = ResolveZip64(compressedSize, ref values, entry.Name);
+        }
+
+        if (UInt32(header, 14) != entry.Crc32 || compressedSize != entry.CompressedSize || uncompressedSize != entry.UncompressedSize)
+        {
+            throw new InvalidDataException($"Local file header of ZIP entry '{entry.Name}' does not match the central directory");
+        }
     }
 
     private List<ZipEntry> ReadCentralDirectory()
@@ -164,18 +231,23 @@ internal sealed class ZipReader : IDisposable
             declaredOffset = Int64(zip64End, 48);
         }
 
+        if (size > directoryEnd || size > int.MaxValue || count > size / CentralHeaderSize)
+        {
+            throw new InvalidDataException("The ZIP central directory exceeds the file");
+        }
+
         // Data in front of the archive might not be reflected in the offsets. The directory is therefore
         // searched relative to its end first, and all offsets are shifted by the difference.
         long shift = 0;
         CentralDirectoryOffset = declaredOffset;
-        if (size <= directoryEnd && directoryEnd - size >= declaredOffset &&
+        if (directoryEnd - size >= declaredOffset &&
             (count == 0 || IsCentralHeader(directoryEnd - size)))
         {
             CentralDirectoryOffset = directoryEnd - size;
             shift = CentralDirectoryOffset - declaredOffset;
         }
 
-        if (CentralDirectoryOffset + size > directoryEnd || size > int.MaxValue || count > size / CentralHeaderSize)
+        if (CentralDirectoryOffset > directoryEnd - size)
         {
             throw new InvalidDataException("The ZIP central directory exceeds the file");
         }
@@ -193,6 +265,11 @@ internal sealed class ZipReader : IDisposable
             }
 
             entries.Add(entry);
+        }
+
+        if (position != directory.Length)
+        {
+            throw new InvalidDataException("The ZIP central directory contains more entries than declared");
         }
 
         return entries;
@@ -293,7 +370,7 @@ internal sealed class ZipReader : IDisposable
             UncompressedSize = uncompressedSize,
             InternalAttributes = UInt16(header, 36),
             ExternalAttributes = UInt32(header, 38),
-            LocalHeaderOffset = checked(offset + shift),
+            LocalHeaderOffset = offset <= long.MaxValue - shift ? offset + shift : long.MaxValue,
             Extra = extra,
             Comment = header.Slice(CentralHeaderSize + nameLength + extraLength, commentLength).ToArray()
         };
@@ -339,7 +416,7 @@ internal sealed class ZipReader : IDisposable
 
     private byte[] ReadExactly(long offset, int count)
     {
-        if (offset < 0 || offset + count > _length)
+        if (offset < 0 || count > _length - offset)
         {
             throw new InvalidDataException("The ZIP archive is truncated or malformed");
         }
@@ -386,17 +463,25 @@ internal sealed class ZipReader : IDisposable
         }
     }
 
-    private sealed class SizeCheckingStream(Stream content, ZipEntry entry) : ReadOnlyStream
+    private sealed class CheckedStream(Stream content, ZipEntry entry, bool verifyChecksum) : ReadOnlyStream
     {
+        private readonly Crc32? _checksum = verifyChecksum ? new Crc32() : null;
         private long _remaining = entry.UncompressedSize;
 
         public override int Read(Span<byte> buffer)
         {
             var read = content.Read(buffer);
+            _checksum?.Append(buffer[..read]);
             _remaining -= read;
-            if (_remaining < 0 || read == 0 && buffer.Length > 0 && _remaining > 0)
+            var isAtEnd = read == 0 && buffer.Length > 0;
+            if (_remaining < 0 || isAtEnd && _remaining > 0)
             {
                 throw new InvalidDataException($"The content of ZIP entry '{entry.Name}' does not have the declared size");
+            }
+
+            if (isAtEnd && _checksum != null && _checksum.GetCurrentHashAsUInt32() != entry.Crc32)
+            {
+                throw new InvalidDataException($"The content of ZIP entry '{entry.Name}' does not have the declared checksum");
             }
 
             return read;

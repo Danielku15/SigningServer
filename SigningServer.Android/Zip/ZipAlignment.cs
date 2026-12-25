@@ -74,10 +74,15 @@ internal static class ZipAlignment
 
         var dataOffset = extraOffset + result.Length + 6;
         var padding = (int)((alignment - dataOffset % alignment) % alignment);
+        if (result.Length + 6 + padding > ushort.MaxValue)
+        {
+            throw new InvalidDataException("The extra field of a ZIP entry is too large to align the entry");
+        }
+
         Span<byte> field = stackalloc byte[6];
         BinaryPrimitives.WriteUInt16LittleEndian(field, AlignmentExtraId);
-        BinaryPrimitives.WriteUInt16LittleEndian(field[2..], checked((ushort)(2 + padding)));
-        BinaryPrimitives.WriteUInt16LittleEndian(field[4..], checked((ushort)alignment));
+        BinaryPrimitives.WriteUInt16LittleEndian(field[2..], (ushort)(2 + padding));
+        BinaryPrimitives.WriteUInt16LittleEndian(field[4..], (ushort)alignment);
         result.Write(field);
         result.Write(new byte[padding]);
         return result.ToArray();

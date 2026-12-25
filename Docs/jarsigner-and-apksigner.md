@@ -54,13 +54,11 @@ The following points describe how `jarsigner` behaves for scenarios where no exp
 
 ## Signing Server Conclusion
 
-* SigningServer uses the source code of `apksigner` which was semi-automatically translated from Java.
+* `.apk` files are signed with the source code of `apksigner` which was semi-automatically translated from Java.
 
-* The `v1` signature scheme is the standard JAR signing mechanism. 
+* `.jar` and `.aab` files are signed with an own implementation following the [JAR specification](https://docs.oracle.com/en/java/javase/21/docs/specs/jar/jar.html#signed-jar-file). The result is tested against `jarsigner`.
 
-* There are some slight differences in `apksigner` and `jarsigner` to the available digest algorithms. `jarsigner` already supports larger hashes while `apksigner` only supports `SHA-1` (legacy and deprecated) and `SHA-256`.
-
-* There is currently direct demand for supporting `SHA-384` and `SHA-512` or signature algorithms like in `jarsigner`. The functionality of `apksigner` is sufficient.  
+* The `v1` signature scheme is the standard JAR signing mechanism, but `apksigner` only implements the parts needed for Android: it has no timestamps and only supports `SHA-1` (legacy and deprecated) and `SHA-256`.
 
 As a result Signing Server implements this behavior: 
 
@@ -71,7 +69,9 @@ As a result Signing Server implements this behavior:
 * `.aab`
     * For simplicity reasons they will be treated exactly like `.jar` files. 
 * `.jar`
-    * The signing will be performed by using the `v1` signature scheme signing mechanism of `apksigner`. 
-    * As a result only `SHA-1` and `SHA-256` digest algorithms can be selected. 
-    * If no custom digest algorithm is provided `SHA-256` will be used. 
-    * If `.apk` files are renamed to `.jar` they will be treated like JARs and no auto detection for APK signing will happen. 
+    * `SHA-1`, `SHA-256`, `SHA-384` and `SHA-512` can be selected for the digests and the signature. If no or an unknown algorithm is provided `SHA-256` will be used.
+    * RSA, ECDSA and DSA certificates are supported.
+    * The intermediate certificates are embedded, so that Java can validate the certificate. They have to be available in the certificate store of the system or for download. The root certificate is not embedded.
+    * The signature is timestamped if a timestamp server is configured. Otherwise the signature might not be trusted anymore once the certificate expires. If no timestamp can be obtained, the signing fails.
+    * All existing signatures are replaced when a signed file is signed again.
+    * If `.apk` files are renamed to `.jar` they will be treated like JARs and no auto detection for APK signing will happen.

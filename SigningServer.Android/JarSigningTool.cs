@@ -2,153 +2,145 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
-using ICSharpCode.SharpZipLib.Zip;
-using SigningServer.Android.Com.Android.Apksig;
-using SigningServer.Android.Com.Android.Apksig.Internal.Apk.V1;
-using SigningServer.Android.Security.DotNet;
+using SigningServer.Android.Jar;
+using SigningServer.Android.Zip;
 using SigningServer.Core;
-using X509Certificate = SigningServer.Android.Security.Cert.X509Certificate;
 
-namespace SigningServer.Android
+namespace SigningServer.Android;
+
+/// <summary>
+/// Signs Java archives and Android App Bundles like the <c>jarsigner</c> tool of the JDK.
+/// </summary>
+/// <remarks>https://docs.oracle.com/en/java/javase/21/docs/specs/jar/jar.html#signed-jar-file</remarks>
+public class JarSigningTool : ISigningTool
 {
-    // "A signed JAR file is exactly the same as the original JAR file, except that its manifest is updated 
-    // and two additional files are added to the META-INF directory: a signature file and a signature block file."
-    // "For every file entry signed in the signed JAR file, an individual manifest entry is created for it as long as 
-    //  it does not already exist in the manifest. Each manifest entry lists one or more digest attributes and an optional Magic attribute."
-    // https://docs.oracle.com/javase/7/docs/technotes/guides/jar/jar.html#Signed_JAR_File
+    private const ushort DefaultDate = 0x3a21; // 2009-01-01
 
-    public class JarSigningTool : ISigningTool
+    private static readonly HashSet<string> JarSupportedExtension =
+        new(StringComparer.InvariantCultureIgnoreCase) { ".jar", ".aab" };
+
+    private static readonly Dictionary<string, HashAlgorithmName> JarSupportedHashAlgorithms =
+        new(StringComparer.InvariantCultureIgnoreCase)
+        {
+            ["SHA1"] = HashAlgorithmName.SHA1,
+            ["SHA256"] = HashAlgorithmName.SHA256,
+            ["SHA384"] = HashAlgorithmName.SHA384,
+            ["SHA512"] = HashAlgorithmName.SHA512
+        };
+
+    public string FormatName => "Java Applications";
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> SupportedFileExtensions => JarSupportedExtension.ToArray();
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> SupportedHashAlgorithms => JarSupportedHashAlgorithms.Keys.ToArray();
+
+    /// <inheritdoc />
+    public bool IsFileSupported(string fileName) => JarSupportedExtension.Contains(Path.GetExtension(fileName));
+
+    /// <inheritdoc />
+    public async ValueTask<SignFileResponse> SignFileAsync(SignFileRequest signFileRequest,
+        CancellationToken cancellationToken)
     {
-        private static readonly HashSet<string> JarSupportedExtension =
-            new HashSet<string>(StringComparer.InvariantCultureIgnoreCase) { ".jar", ".aab" };
-
-        private static readonly Dictionary<string, DigestAlgorithm> JarSupportedHashAlgorithms =
-            new Dictionary<string, DigestAlgorithm>(StringComparer.InvariantCultureIgnoreCase)
-            {
-                ["SHA1"] = DigestAlgorithm.SHA1, 
-                ["SHA256"] = DigestAlgorithm.SHA256
-            };
-
-        public string FormatName => "Java Applications";
-
-        public bool IsFileSupported(string fileName)
+        var successResult = SignFileResponseStatus.FileSigned;
+        if (await IsFileSignedAsync(signFileRequest.InputFilePath, cancellationToken))
         {
-            return JarSupportedExtension.Contains(Path.GetExtension(fileName));
+            if (!signFileRequest.OverwriteSignature)
+            {
+                return SignFileResponse.FileAlreadySignedError;
+            }
+
+            successResult = SignFileResponseStatus.FileResigned;
         }
 
-        public async ValueTask<SignFileResponse> SignFileAsync(SignFileRequest signFileRequest,
-            CancellationToken cancellationToken)
+        var certificate = await signFileRequest.Certificate.Value;
+        var privateKey = await signFileRequest.PrivateKey.Value;
+        if (!JarSupportedHashAlgorithms.TryGetValue(signFileRequest.HashAlgorithm ?? "", out var hashAlgorithm))
         {
-            var successResult = SignFileResponseStatus.FileSigned;
-
-            if (await IsFileSignedAsync(signFileRequest.InputFilePath, cancellationToken))
-            {
-                if (signFileRequest.OverwriteSignature)
-                {
-                    successResult = SignFileResponseStatus.FileResigned;
-                }
-                else
-                {
-                    return SignFileResponse.FileAlreadySignedError;
-                }
-            }
-
-            var outputFileName = signFileRequest.InputFilePath + ".signed";
-            var cerificate = await signFileRequest.Certificate.Value;
-            var privateKey = await signFileRequest.PrivateKey.Value;
-            try
-            {
-                var name = cerificate.FriendlyName;
-                if (string.IsNullOrEmpty(name))
-                {
-                    name = cerificate.SubjectName.Name;
-                    if (name.StartsWith("CN=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        name = name.Substring("CN=".Length);
-                    }
-                }
-
-                if (string.IsNullOrEmpty(name))
-                {
-                    name = "sig";
-                }
-
-                var signerConfigs = new Collections.List<ApkSigner.SignerConfig>
-                {
-                    new ApkSigner.SignerConfig(name,
-                        DotNetCryptographyProvider.Instance.CreatePrivateKey(privateKey),
-                        new Collections.List<X509Certificate>
-                        {
-                            DotNetCryptographyProvider.Instance.CreateCertificate(cerificate)
-                        }, false)
-                };
-
-                if (!JarSupportedHashAlgorithms.TryGetValue(signFileRequest.HashAlgorithm ?? "",
-                        out var digestAlgorithm))
-                {
-                    digestAlgorithm = DigestAlgorithm.SHA256;
-                }
-
-                // We use some internals of the APK signer to perform the JAR signing. 
-                var apkSignerBuilder = new ApkSigner.Builder(new JarSignerEngine(signerConfigs, digestAlgorithm))
-                    .SetInputApk(new FileInfo(signFileRequest.InputFilePath))
-                    .SetOutputApk(new FileInfo(outputFileName));
-                var apkSigner = apkSignerBuilder.Build();
-                apkSigner.Sign();
-
-                return new SignFileResponse(successResult, string.Empty,
-                    new[] { new SignFileResponseFileInfo(signFileRequest.OriginalFileName, outputFileName), });
-            }
-            catch
-            {
-                if (File.Exists(outputFileName))
-                {
-                    File.Delete(outputFileName);
-                }
-
-                throw;
-            }
+            hashAlgorithm = HashAlgorithmName.SHA256;
         }
 
-
-        public ValueTask<bool> IsFileSignedAsync(string inputFileName, CancellationToken cancellationToken)
+        var outputFileName = signFileRequest.InputFilePath + ".signed";
+        try
         {
-            using var inputJar = new ZipInputStream(new FileStream(inputFileName, FileMode.Open, FileAccess.Read));
-            // Android manifest does not need to exist if we have a jar
-            var signatureExists = false;
-            var signatureBlockExists = false;
+            using var input = new ZipReader(signFileRequest.InputFilePath);
+            var entries = input.Entries
+                .Where(e => !JarSignature.IsSignatureRelated(e.Name))
+                .OrderBy(e => e.LocalHeaderOffset)
+                .ToList();
+            var manifestEntry = input.Entries.FirstOrDefault(e =>
+                e.Name.Equals(JarSignature.ManifestName, StringComparison.OrdinalIgnoreCase));
+            var (manifest, signatureFile) = JarSignature.Create(
+                manifestEntry == null ? null : input.ReadContent(manifestEntry),
+                ComputeDigests(input, entries, hashAlgorithm, cancellationToken),
+                new JarSignatureOptions { HashAlgorithm = hashAlgorithm, CreatedBy = AndroidApkSigningTool.CreatedBy });
+            var signatureBlock = await JarSignatureBlock.CreateAsync(signatureFile, certificate,
+                CertificateChain.GetIntermediates(certificate), privateKey, hashAlgorithm,
+                signFileRequest.TimestampServer, cancellationToken);
 
-            while (inputJar.GetNextEntry() is { } entry)
+            await using (var output = File.Create(outputFileName))
             {
-                if (entry.IsFile)
+                var newest = entries.OrderByDescending(e => (e.Date, e.Time)).FirstOrDefault();
+                var (date, time) = newest == null ? (DefaultDate, (ushort)0) : (newest.Date, newest.Time);
+                var signaturePath = JarSignature.MetaInf + JarSignature.GetSafeSignerName(GetSignerName(certificate));
+
+                // Java only finds manifest and signature when streaming a JAR if they are the first entries.
+                var writer = new ZipWriter(output);
+                writer.CopyPrefix(input);
+                writer.AddEntry(JarSignature.ManifestName, manifest, date, time);
+                writer.AddEntry(signaturePath + ".SF", signatureFile, date, time);
+                writer.AddEntry(signaturePath + JarSignatureBlock.GetExtension(certificate), signatureBlock, date, time);
+                foreach (var entry in entries)
                 {
-                    if (entry.Name.StartsWith("META-INF", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (entry.Name.EndsWith(".SF", StringComparison.OrdinalIgnoreCase))
-                        {
-                            signatureExists = true;
-                        }
-                        else if (entry.Name.EndsWith(".RSA", StringComparison.OrdinalIgnoreCase))
-                        {
-                            signatureBlockExists = true;
-                        }
-                    }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    writer.CopyEntry(input, entry);
                 }
 
-                if (signatureExists && signatureBlockExists)
-                {
-                    return ValueTask.FromResult(true);
-                }
+                writer.Finish(input.Comment);
             }
 
-            return ValueTask.FromResult(false);
+            return new SignFileResponse(successResult, string.Empty,
+                [new SignFileResponseFileInfo(signFileRequest.OriginalFileName, outputFileName)]);
+        }
+        catch
+        {
+            File.Delete(outputFileName);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> IsFileSignedAsync(string inputFileName, CancellationToken cancellationToken)
+    {
+        using var input = new ZipReader(inputFileName);
+        return ValueTask.FromResult(input.Entries.Any(e => JarSignature.IsSignatureFile(e.Name)) &&
+                                    input.Entries.Any(e => JarSignature.IsSignatureBlock(e.Name)));
+    }
+
+    private static List<KeyValuePair<string, byte[]>> ComputeDigests(ZipReader input, List<ZipEntry> entries,
+        HashAlgorithmName hashAlgorithm, CancellationToken cancellationToken)
+    {
+        var digests = new List<KeyValuePair<string, byte[]>>(entries.Count);
+        foreach (var entry in entries.Where(e => !e.IsDirectory))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var content = input.OpenContent(entry);
+            digests.Add(new(entry.Name, CryptographicOperations.HashData(hashAlgorithm, content)));
         }
 
-        /// <inheritdoc />
-        public IReadOnlyList<string> SupportedFileExtensions => JarSupportedExtension.ToArray();
+        return digests;
+    }
 
-        public IReadOnlyList<string> SupportedHashAlgorithms => JarSupportedHashAlgorithms.Keys.ToArray();
+    private static string GetSignerName(X509Certificate2 certificate)
+    {
+        var friendlyName = OperatingSystem.IsWindows() ? certificate.FriendlyName : "";
+        return string.IsNullOrEmpty(friendlyName)
+            ? certificate.GetNameInfo(X509NameType.SimpleName, false)
+            : friendlyName;
     }
 }

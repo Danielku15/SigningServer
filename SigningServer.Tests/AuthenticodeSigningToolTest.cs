@@ -24,7 +24,7 @@ public class AuthenticodeSigningToolTest : UnitTestBase
     /// </summary>
     protected override async ValueTask CustomFileSignVerificationAsync(string outputFilePath)
     {
-        var windows = new NativeSigningTool(AssemblyEvents.LoggerProvider.CreateLogger<NativeSigningTool>());
+        var windows = new AppxSigningTool(AssemblyEvents.LoggerProvider.CreateLogger<AppxSigningTool>());
         (await windows.IsFileSignedAsync(outputFilePath, CancellationToken.None)).Should().BeTrue();
     }
 

@@ -8,7 +8,7 @@ Every format rule in `SigningServer.Authenticode` and a public source for it. Pu
 
 This is a statement about the *knowledge*, not about how the code was developed: the original DLLs were analysed as well.
 Links are pinned. This table is the index; the full description of each rule with all its sources is in the specification:
-[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md), [cabinet](cabinet.md), [installer](installer.md).
+[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md), [cabinet](cabinet.md), [installer](installer.md), [powershell](powershell.md).
 
 Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8ea6f52106845d7/src/` (MIT) ·
 **FCS** `github.com/Genbox/FastCodeSign/blob/c2e4aacb35ef0f53c64b4cd82b88a2d4dd937d82/Src/` (MIT) ·
@@ -79,5 +79,16 @@ Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8e
 | `SpcSipInfo` | SEQUENCE of version, GUID, five zeros | M | microsoft/msix-packaging `src/msix/PAL/Crypto/OpenSSL/SignatureCreator.cpp#L193-L205` |
 | `FormatId`, version 2 | Values for installer packages | M, P | GUID: microsoft/MSIX-Toolkit `wintrust.dll.ini`; version: visible in packages signed by signtool, FCS `FastCodeSign/Handlers/MsiFormatHandler.cs#L19` |
 | `EnsureStoragesAreNotEmpty` | Such packages cannot be signed | T | own test |
+
+## PowerShell
+
+| Code | Rule | Class | Source |
+|---|---|---|---|
+| `PowerShellEncoding` | BOM, first 32 bytes, code page; invalid UTF-8 rejected | M | [KB 5135999](https://support.microsoft.com/en-us/servicing/os/windows/docs/2026/11/powershell-sip-canonical-repair) |
+| `PowerShellFormat.BeginMarker`, `EndMarker` | Markers and `#` lines | M | PowerShell Language Specification 2.2.1 (MicrosoftDocs/PowerShell-Docs) |
+| `EncodeSignatureBlock` | 64 characters per line, CR LF | P, T | visible in every signed script; own test |
+| `ReadSigned` | Blocks with other line breaks are not recognized by Windows | T | own test |
+| `ComputeDigest` | Digest of the UTF-16LE text without the CR LF before the block | P, T | RELIC `authenticode/powershell.go`; own test |
+| `FormatId`, version 0x10000 | Values for scripts | M, P | GUID: PowerShell/PowerShell `Authenticode.cs#L480`; version: visible in every signed script |
 
 No rule in the code is known only from the DLLs.

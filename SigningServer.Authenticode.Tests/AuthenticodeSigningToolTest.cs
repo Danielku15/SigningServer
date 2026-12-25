@@ -82,7 +82,7 @@ public class AuthenticodeSigningToolTest
     {
         _tool.IsFileSupported("Setup.EXE").Should().BeTrue();
         _tool.IsFileSupported("Setup.zip").Should().BeFalse();
-        _tool.SupportedFileExtensions.Should().BeEquivalentTo(Extensions.Select(e => "." + e));
+        _tool.SupportedFileExtensions.Should().BeEquivalentTo(Extensions.Concat(["ps1", "psm1"]).Select(e => "." + e));
         _tool.SupportedHashAlgorithms.Should().Contain(["SHA1", "SHA256", "SHA384", "SHA512"]);
     }
 

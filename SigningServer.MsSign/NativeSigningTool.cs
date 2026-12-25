@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -13,16 +12,10 @@ using SigningServer.Core;
 namespace SigningServer.MsSign;
 
 /// <summary>
-/// Signs the formats which are not supported by SigningServer.Authenticode with the APIs of Windows.
+/// The base for formats which are not supported by SigningServer.Authenticode and need the APIs of Windows.
 /// </summary>
-public class NativeSigningTool : ISigningTool
+public abstract class NativeSigningTool : ISigningTool
 {
-    private static readonly HashSet<string> NativeSupportedExtensions =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ".ps1"
-        };
-
     private static readonly Dictionary<string, (uint algId, string algOid, HashAlgorithmName algName)>
         NativeSupportedHashAlgorithms =
             new(StringComparer
@@ -37,25 +30,17 @@ public class NativeSigningTool : ISigningTool
 
     protected ILogger Logger { get; }
 
-    public virtual string FormatName => "PowerShell";
+    public abstract string FormatName { get; }
 
-    public virtual IReadOnlyList<string> SupportedFileExtensions => NativeSupportedExtensions.ToArray();
-    public virtual IReadOnlyList<string> SupportedHashAlgorithms => NativeSupportedHashAlgorithms.Keys.ToArray();
-
-    public NativeSigningTool(ILogger<NativeSigningTool> logger)
-    {
-        Logger = logger;
-    }
+    public abstract IReadOnlyList<string> SupportedFileExtensions { get; }
+    public IReadOnlyList<string> SupportedHashAlgorithms => NativeSupportedHashAlgorithms.Keys.ToArray();
 
     protected NativeSigningTool(ILogger logger)
     {
         Logger = logger;
     }
 
-    public virtual bool IsFileSupported(string fileName)
-    {
-        return NativeSupportedExtensions.Contains(Path.GetExtension(fileName));
-    }
+    public abstract bool IsFileSupported(string fileName);
 
     public ValueTask<bool> IsFileSignedAsync(string inputFileName, CancellationToken cancellationToken)
     {
@@ -130,8 +115,7 @@ public class NativeSigningTool : ISigningTool
         {
             if (signFileRequest.OverwriteSignature)
             {
-                Logger.LogTrace($"File {signFileRequest.InputFilePath} is already signed, removing signature");
-                UnsignFile(signFileRequest.InputFilePath);
+                Logger.LogTrace($"File {signFileRequest.InputFilePath} is already signed, replacing signature");
                 successResult = SignFileResponseStatus.FileResigned;
             }
             else
@@ -361,12 +345,5 @@ public class NativeSigningTool : ISigningTool
         }
 
         return (hr, tshr);
-    }
-
-    /// <summary>
-    /// Removes the signature of formats where signing does not replace an existing one.
-    /// </summary>
-    public virtual void UnsignFile(string fileName)
-    {
     }
 }

@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using SigningServer.MsSign;
+using SigningServer.Authenticode;
 
 namespace SigningServer.Test;
 
@@ -19,9 +19,9 @@ public class PowerShellSigningToolTest : UnitTestBase
         (await signingTool.IsFileSignedAsync("TestFiles/unsigned/unsigned.ps1", CancellationToken.None)).Should().BeFalse();
     }
 
-    private static PowerShellSigningTool CreateSignTool()
+    private static AuthenticodeSigningTool CreateSignTool()
     {
-        return new PowerShellSigningTool(AssemblyEvents.LoggerProvider.CreateLogger<PowerShellSigningTool>());
+        return new AuthenticodeSigningTool(AssemblyEvents.LoggerProvider.CreateLogger<AuthenticodeSigningTool>());
     }
 
     [Test]

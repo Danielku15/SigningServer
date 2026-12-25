@@ -11,6 +11,7 @@ The specifications document and justify the implementation: a rule in the code h
 | [catalog.md](catalog.md) | cat: signing existing catalogs, creating catalogs | `SigningServer.Authenticode/Formats/CatalogFormat.cs` |
 | [cabinet.md](cabinet.md) | cab | `SigningServer.Authenticode/Formats/Cabinet*.cs` |
 | [installer.md](installer.md) | msi, including the compound file parts that are needed | `SigningServer.Authenticode/Formats/InstallerFormat.cs`, `SigningServer.Authenticode/CompoundFiles` |
+| [powershell.md](powershell.md) | ps1, psm1 | `SigningServer.Authenticode/Formats/PowerShell*.cs` |
 | [sources.md](sources.md) | Index from the code to public sources of each rule | |
 
 The other formats still use the Windows APIs (`SigningServer.MsSign`, `SigningServer.ClickOnce`).

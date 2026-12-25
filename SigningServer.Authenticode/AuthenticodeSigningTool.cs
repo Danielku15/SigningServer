@@ -20,6 +20,7 @@ namespace SigningServer.Authenticode;
 public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : ISigningTool
 {
     private static readonly PortableExecutableFormat PortableExecutable = new();
+    private static readonly PowerShellFormat PowerShell = new();
 
     private static readonly Dictionary<string, IAuthenticodeFormat> Formats =
         new(StringComparer.OrdinalIgnoreCase)
@@ -30,7 +31,9 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
             [".arx"] = PortableExecutable,
             [".cat"] = new CatalogFormat(),
             [".cab"] = new CabinetFormat(),
-            [".msi"] = new InstallerFormat()
+            [".msi"] = new InstallerFormat(),
+            [".ps1"] = PowerShell,
+            [".psm1"] = PowerShell
         };
 
     private static readonly HashAlgorithmName[] HashAlgorithms =

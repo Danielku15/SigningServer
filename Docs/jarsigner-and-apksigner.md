@@ -54,7 +54,7 @@ The following points describe how `jarsigner` behaves for scenarios where no exp
 
 ## Signing Server Conclusion
 
-* `.apk` files are signed with the source code of `apksigner` which was semi-automatically translated from Java.
+* `.apk` files are signed with an own implementation based on the source code of `apksigner`. The signatures are tested to be identical to the ones of `apksigner`.
 
 * `.jar` and `.aab` files are signed with an own implementation following the [JAR specification](https://docs.oracle.com/en/java/javase/21/docs/specs/jar/jar.html#signed-jar-file). The result is tested against `jarsigner`.
 
@@ -63,9 +63,14 @@ The following points describe how `jarsigner` behaves for scenarios where no exp
 As a result Signing Server implements this behavior: 
 
 * `.apk`
-    * All signature schemes are enabled like it is the case for `apksigner` when calling it. No additional options can currently be supplied to SigningServer to control this behavior. 
-    * The min-sdk-version is read from the `AndroidManifest.xml` and no manual option is available to define something different. Therefore it is required to have the file and this setting defined in the APK.
-    * No manual selection of the digest algorithm is possible. Any provided input as part of signing requests is ignored and the default digest algorithm selection of `apksigner` is enabled. 
+    * The signature schemes v1, v2, v3 and v4 are always created, like `apksigner` does by default. No options can be supplied to change this. The v4 signature is provided as additional `.idsig` file.
+    * The min-sdk-version is read from the `AndroidManifest.xml` and no manual option is available to define something different. Therefore it is required to have the file in the APK.
+    * No manual selection of the digest algorithm is possible. Any provided input as part of signing requests is ignored and the default digest algorithm selection of `apksigner` is used.
+    * Only the certificate itself is embedded and no intermediate certificates, as Android does not validate certificate chains.
+    * Uncompressed native libraries are aligned to 16 KB, other uncompressed files to 4 bytes.
+    * All existing signatures are replaced when a signed file is signed again. The automatic v2 and v3 signatures of debug builds are ignored when checking whether a file is already signed.
+    * If the certificate was changed, the previous certificates can be configured (`AndroidRotation`). The new certificate is then used on Android 13 and newer (scheme v3.1), and the oldest one on all other versions.
+    * Not supported are hybrid signatures with post-quantum keys (v3.2, v4.2), source stamps and lists of pinned files. The data of the latter two is removed when signing, as it would be wrong.
 * `.aab`
     * For simplicity reasons they will be treated exactly like `.jar` files. 
 * `.jar`

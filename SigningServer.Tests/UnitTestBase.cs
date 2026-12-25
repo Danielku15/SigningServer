@@ -1,5 +1,8 @@
 ﻿using System;
 using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -45,6 +48,20 @@ public class UnitTestBase
         return ValueTask.CompletedTask;
     }
 
+
+    /// <summary>
+    /// Ensures that the digests of all files in the manifest of a signed JAR or APK have the given type.
+    /// </summary>
+    protected static void AssertManifestDigest(string fileName, string expectedDigest)
+    {
+        using var archive = ZipFile.OpenRead(fileName);
+        using var reader = new StreamReader(archive.GetEntry("META-INF/MANIFEST.MF")!.Open());
+        reader.ReadToEnd().Split("\r\n")
+            .Where(l => l.Contains("-Digest: "))
+            .Select(l => l.Split(':')[0])
+            .Distinct()
+            .Should().Equal(expectedDigest);
+    }
 
     protected const string Sha1Oid = "1.3.14.3.2.26";
 

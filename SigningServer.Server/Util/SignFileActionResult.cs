@@ -55,7 +55,7 @@ public class SignFileActionResult : ActionResult, IStatusCodeActionResult
         var boundary = Guid.NewGuid().ToString("N");
         response.ContentType = "multipart/form-data; boundary=" + boundary;
         
-        var openedStreams = new Android.Collections.List<Stream>();
+        var openedStreams = new List<Stream>();
         try
         {
             var content = new MultipartFormDataContent(boundary);

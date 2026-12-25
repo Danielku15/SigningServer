@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using SigningServer.Core;
 
 namespace SigningServer.Signing.Configuration;
@@ -13,6 +15,10 @@ namespace SigningServer.Signing.Configuration;
 /// <summary>
 /// Represents the settings to sign updates of Android apps which were signed with other certificates before.
 /// </summary>
+/// <remarks>
+/// The certificate this belongs to usually signs all kinds of files. The previous certificates are therefore only used
+/// for APKs, and problems with them don't affect other files.
+/// </remarks>
 public class AndroidRotationConfiguration
 {
     /// <summary>
@@ -38,8 +44,12 @@ public class AndroidRotationConfiguration
     /// </summary>
     public int MinSdkVersion { get; set; } = AndroidSigningRotation.DefaultMinSdkVersion;
 
-    internal bool IsLoaded =>
-        PreviousCertificates is { Length: > 0 } && PreviousCertificates.All(c => c.Certificate != null);
+    private readonly SemaphoreSlim _loadLock = new(1);
+    private ILogger _logger = NullLogger.Instance;
+    private IHardwareCertificateUnlocker? _unlocker;
+
+    // Only set for clones, which are used by one signing operation at a time.
+    private Func<Task<CertificateConfiguration[]>>? _clonePreviousCertificates;
 
     /// <exception cref="InvalidConfigurationException">Thrown if the settings are incomplete or contradicting.</exception>
     public void Validate()
@@ -79,10 +89,12 @@ public class AndroidRotationConfiguration
     /// </param>
     public AndroidSigningRotation ToSigningRotation(Func<ValueTask<CertificateConfiguration>> useCertificate)
     {
+        var previousCertificates = new Lazy<Task<CertificateConfiguration[]>>(async () =>
+            await (await useCertificate()).AndroidRotation!.UsePreviousCertificatesAsync());
         var previousSigners = Enumerable.Range(0, PreviousCertificates.Length)
             .Select(i => new SigningIdentity(
-                new Lazy<ValueTask<X509Certificate2>>(async () => (await UsePreviousAsync(i)).Certificate!),
-                new Lazy<ValueTask<AsymmetricAlgorithm>>(async () => (await UsePreviousAsync(i)).PrivateKey!)
+                new Lazy<ValueTask<X509Certificate2>>(async () => (await previousCertificates.Value)[i].Certificate!),
+                new Lazy<ValueTask<AsymmetricAlgorithm>>(async () => (await previousCertificates.Value)[i].PrivateKey!)
             ))
             .ToArray();
 
@@ -90,19 +102,76 @@ public class AndroidRotationConfiguration
         {
             LineageFile = string.IsNullOrEmpty(LineageFile) ? null : LineageFile, MinSdkVersion = MinSdkVersion
         };
-
-        async ValueTask<CertificateConfiguration> UsePreviousAsync(int index) =>
-            (await useCertificate()).AndroidRotation!.PreviousCertificates[index];
     }
 
-    internal async Task LoadCertificatesAsync(ILogger logger, IHardwareCertificateUnlocker? unlocker)
+    /// <summary>
+    /// Loads the previous certificates to report problems early. Problems are logged and loading is tried again
+    /// when the certificates are needed.
+    /// </summary>
+    internal async Task TryLoadAsync(ILogger logger, IHardwareCertificateUnlocker? unlocker)
     {
-        foreach (var previous in PreviousCertificates)
+        _logger = logger;
+        _unlocker = unlocker;
+        try
+        {
+            await UsePreviousCertificatesAsync();
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "APKs cannot be signed, other files are not affected: {message}", e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Creates an independent instance which loads its own previous certificates when they are needed.
+    /// </summary>
+    internal AndroidRotationConfiguration CloneForSigning(ILogger<CertificateConfiguration> logger,
+        IHardwareCertificateUnlocker unlocker)
+    {
+        return new AndroidRotationConfiguration
+        {
+            LineageFile = LineageFile,
+            MinSdkVersion = MinSdkVersion,
+            _clonePreviousCertificates = async () =>
+            {
+                Validate();
+                return await ClonePreviousCertificatesAsync(logger, unlocker);
+            }
+        };
+    }
+
+    private async Task<CertificateConfiguration[]> UsePreviousCertificatesAsync()
+    {
+        await _loadLock.WaitAsync();
+        try
+        {
+            if (_clonePreviousCertificates == null)
+            {
+                Validate();
+                await LoadPreviousCertificatesAsync();
+            }
+            else if (!HasWorkingPreviousCertificates())
+            {
+                DisposePreviousCertificates();
+                PreviousCertificates = await _clonePreviousCertificates();
+            }
+
+            return PreviousCertificates;
+        }
+        finally
+        {
+            _loadLock.Release();
+        }
+    }
+
+    private async Task LoadPreviousCertificatesAsync()
+    {
+        foreach (var previous in PreviousCertificates.Where(c => c.Certificate == null))
         {
             try
             {
-                logger.LogInformation("Loading previous Android certificate '{previous}'", previous);
-                await previous.LoadCertificateAsync(logger, unlocker);
+                _logger.LogInformation("Loading previous Android certificate '{previous}'", previous);
+                await previous.LoadCertificateAsync(_logger, _unlocker);
             }
             catch (Exception e)
             {
@@ -111,7 +180,7 @@ public class AndroidRotationConfiguration
         }
     }
 
-    internal async ValueTask<AndroidRotationConfiguration> CloneForSigningAsync(
+    private async Task<CertificateConfiguration[]> ClonePreviousCertificatesAsync(
         ILogger<CertificateConfiguration> logger, IHardwareCertificateUnlocker unlocker)
     {
         var clones = new List<CertificateConfiguration>();
@@ -128,10 +197,34 @@ public class AndroidRotationConfiguration
             }
         }
 
-        return new AndroidRotationConfiguration
+        return clones.ToArray();
+    }
+
+    private bool HasWorkingPreviousCertificates()
+    {
+        try
         {
-            PreviousCertificates = clones.ToArray(), LineageFile = LineageFile, MinSdkVersion = MinSdkVersion
-        };
+            foreach (var previous in PreviousCertificates)
+            {
+                previous.VerifyPrivateKey();
+            }
+
+            return PreviousCertificates.Length > 0;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    internal void DisposePreviousCertificates()
+    {
+        foreach (var previous in PreviousCertificates)
+        {
+            previous.DisposeCertificate();
+        }
+
+        PreviousCertificates = Array.Empty<CertificateConfiguration>();
     }
 
     private static InvalidConfigurationException CreateLoadException(CertificateConfiguration previous, Exception e)

@@ -94,9 +94,15 @@ public class AndroidApkSigningTool : ISigningTool
     private static async Task<ApkSigningPlan> CreatePlanAsync(SignFileRequest request, int minSdkVersion)
     {
         var signer = new ApkSignerKey(await request.Certificate.Value, await request.PrivateKey.Value);
-        if (request.AndroidRotation is not { PreviousSigners.Count: > 0 } rotation)
+        if (request.AndroidRotation is not { } rotation)
         {
             return ApkSigningPlan.Create(signer);
+        }
+
+        if (rotation.PreviousSigners.Count == 0)
+        {
+            // Without them the devices would reject the app as update.
+            throw new InvalidOperationException("The previous certificates of the rotation are missing");
         }
 
         var previousSigners = new List<ApkSignerKey>();

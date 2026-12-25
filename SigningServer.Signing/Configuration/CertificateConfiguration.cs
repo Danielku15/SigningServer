@@ -89,15 +89,10 @@ public class CertificateConfiguration
 
     public async Task LoadCertificateAsync(ILogger logger, IHardwareCertificateUnlocker? unlocker)
     {
-        // previous certificates on hardware tokens are registered at the unlocker on their own,
-        // refreshing this certificate must not reload them again
-        var rotationToLoad = AndroidRotation is { IsLoaded: false } ? AndroidRotation : null;
-
-        rotationToLoad?.Validate();
         await LoadOwnCertificateAsync(logger, unlocker);
-        if (rotationToLoad != null)
+        if (AndroidRotation != null)
         {
-            await rotationToLoad.LoadCertificatesAsync(logger, unlocker);
+            await AndroidRotation.TryLoadAsync(logger, unlocker);
         }
     }
 
@@ -209,24 +204,40 @@ public class CertificateConfiguration
             throw new InvalidConfigurationException("Cannot load certificate");
         }
 
-        if (AndroidRotation != null)
-        {
-            try
-            {
-                configuration.AndroidRotation = await AndroidRotation.CloneForSigningAsync(logger, unlocker);
-            }
-            catch
-            {
-                configuration.DisposeCertificate();
-                throw;
-            }
-        }
+        configuration.AndroidRotation = AndroidRotation?.CloneForSigning(logger, unlocker);
 
         return configuration;
     }
 
+    /// <summary>
+    /// Creates a test signature to ensure that the private key is usable.
+    /// </summary>
+    /// <exception cref="CryptographicException">The private key is not usable.</exception>
+    public void VerifyPrivateKey()
+    {
+        var hash = SHA256.HashData("SignTest"u8);
+        switch (PrivateKey)
+        {
+            case DSA dsa:
+                dsa.CreateSignature(hash);
+                break;
+            case ECDsa ecdsa:
+                ecdsa.SignHash(hash);
+                break;
+            case RSA rsa:
+                rsa.SignHash(hash, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException();
+        }
+    }
+
+    /// <summary>
+    /// Releases the certificate and the previous Android certificates including their private keys.
+    /// </summary>
     internal void DisposeCertificate()
     {
+        AndroidRotation?.DisposePreviousCertificates();
         Certificate?.Dispose();
         PrivateKey?.Dispose();
     }

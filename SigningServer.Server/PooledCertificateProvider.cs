@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using SigningServer.Server.Configuration;
@@ -124,12 +123,6 @@ public class PooledCertificateProvider : ICertificateProvider
         );
     }
 
-    private static readonly byte[] SignTestSha2Hash = ((Func<byte[]>)(() =>
-    {
-        using var sha = SHA256.Create();
-        return sha.ComputeHash(Encoding.UTF8.GetBytes("SignTest"));
-    }))();
-
     private bool _hasNoWorkingCertificates;
 
     private async ValueTask<CertificateConfiguration> GetWorkingFromPoolAsync(CertificatePool pool)
@@ -147,12 +140,7 @@ public class PooledCertificateProvider : ICertificateProvider
         {
             try
             {
-                TestPrivateKey(cert);
-                foreach (var previous in GetPreviousCertificates(cert))
-                {
-                    TestPrivateKey(previous);
-                }
-
+                cert.VerifyPrivateKey();
                 certFunctional = true;
                 break;
             }
@@ -181,29 +169,6 @@ public class PooledCertificateProvider : ICertificateProvider
         }
 
         return cert;
-    }
-
-    private static void TestPrivateKey(CertificateConfiguration cert)
-    {
-        switch (cert.PrivateKey)
-        {
-            case DSA dsa:
-                dsa.CreateSignature(SignTestSha2Hash);
-                break;
-            case ECDsa ecdsa:
-                ecdsa.SignHash(SignTestSha2Hash);
-                break;
-            case RSA rsa:
-                rsa.SignHash(SignTestSha2Hash, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-                break;
-            default:
-                throw new ArgumentOutOfRangeException();
-        }
-    }
-
-    private static CertificateConfiguration[] GetPreviousCertificates(CertificateConfiguration cert)
-    {
-        return cert.AndroidRotation?.PreviousCertificates ?? Array.Empty<CertificateConfiguration>();
     }
 
     public async ValueTask ReturnAsync(string? username, ICertificateAccessor certificateConfiguration)
@@ -251,7 +216,7 @@ public class PooledCertificateProvider : ICertificateProvider
             _logger.LogInformation(e, "Error during disposing of PrivateKey");
         }
 
-        foreach (var previous in GetPreviousCertificates(certificateConfiguration))
+        foreach (var previous in certificateConfiguration.AndroidRotation?.PreviousCertificates ?? [])
         {
             Destroy(previous);
         }

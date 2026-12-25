@@ -204,6 +204,13 @@ public class ApkSigningToolReferenceTest
     }
 
     [Test]
+    public async Task RotationWithoutPreviousSigners_IsRejected()
+    {
+        await FluentActions.Awaiting(() => SignCopyAsync(CopyTestFile(MinSdk24), _pki.Rsa, new AndroidSigningRotation([])))
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Test]
     public void ModifiedLineage_IsRejected()
     {
         var file = CreateLineage(_pki.Rsa, _pki.Rsa4096);

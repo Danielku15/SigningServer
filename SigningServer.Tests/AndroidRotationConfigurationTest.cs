@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
@@ -114,23 +115,18 @@ public class AndroidRotationConfigurationTest
     }
 
     [Test]
-    public async Task Load_EmptyPreviousCertificates_Fails()
+    public void Validate_EmptyPreviousCertificates_Fails()
     {
-        var configuration = ParseServerConfiguration(
-            """{ "Certificates": [ { "AndroidRotation": { "PreviousCertificates": [] } } ] }""");
-
-        await AssertInvalidAsync(configuration.Certificates.Single(), "*at least one certificate*");
+        AssertInvalid(new AndroidRotationConfiguration(), "*at least one certificate*");
     }
 
     [Test]
-    public async Task Load_NestedRotation_Fails()
+    public void Validate_NestedRotation_Fails()
     {
-        using var remote = new RemoteCertificate("current");
         using var previous = new RemoteCertificate("previous");
-        remote.Configuration.AndroidRotation = CreateRotation(previous);
         previous.Configuration.AndroidRotation = new AndroidRotationConfiguration();
 
-        await AssertInvalidAsync(remote.Configuration, "*'Name: previous*has its own AndroidRotation*");
+        AssertInvalid(CreateRotation(previous), "*'Name: previous*has its own AndroidRotation*");
     }
 
     [TestCase(27, false)]
@@ -138,35 +134,33 @@ public class AndroidRotationConfigurationTest
     [TestCase(29, false)]
     [TestCase(32, false)]
     [TestCase(33, true)]
-    public async Task Load_ChecksMinSdkVersion(int minSdkVersion, bool isValid)
+    public void Validate_ChecksMinSdkVersion(int minSdkVersion, bool isValid)
     {
-        using var remote = new RemoteCertificate("current");
         using var previous = new RemoteCertificate("previous");
-        remote.Configuration.AndroidRotation = CreateRotation(previous);
-        remote.Configuration.AndroidRotation.MinSdkVersion = minSdkVersion;
+        var rotation = CreateRotation(previous);
+        rotation.MinSdkVersion = minSdkVersion;
 
         if (isValid)
         {
-            await remote.Configuration.LoadCertificateAsync(NullLogger.Instance, null);
+            rotation.Validate();
         }
         else
         {
-            await AssertInvalidAsync(remote.Configuration, $"*MinSdkVersion*{minSdkVersion}*28*33*");
+            AssertInvalid(rotation, $"*MinSdkVersion*{minSdkVersion}*28*33*");
         }
     }
 
     [Test]
-    public async Task Load_ChecksLineageFile()
+    public void Validate_ChecksLineageFile()
     {
-        using var remote = new RemoteCertificate("current");
         using var previous = new RemoteCertificate("previous");
-        remote.Configuration.AndroidRotation = CreateRotation(previous);
+        var rotation = CreateRotation(previous);
 
-        remote.Configuration.AndroidRotation.LineageFile = _lineageFile + ".missing";
-        await AssertInvalidAsync(remote.Configuration, "*LineageFile*does not exist*.missing*");
+        rotation.LineageFile = _lineageFile + ".missing";
+        AssertInvalid(rotation, "*LineageFile*does not exist*.missing*");
 
-        remote.Configuration.AndroidRotation.LineageFile = _lineageFile;
-        await remote.Configuration.LoadCertificateAsync(NullLogger.Instance, null);
+        rotation.LineageFile = _lineageFile;
+        rotation.Validate();
     }
 
     [Test]
@@ -187,36 +181,51 @@ public class AndroidRotationConfigurationTest
         previous.Configuration.PrivateKey.Should().NotBeNull();
     }
 
-    [Test]
-    public async Task Load_FailingPreviousCertificate_NamesCertificate()
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task UnavailablePreviousCertificate_OnlyAffectsApks(bool pooling)
     {
         using var remote = new RemoteCertificate("current");
         using var previous = new RemoteCertificate("previous") { IsAvailable = false };
         remote.Configuration.AndroidRotation = CreateRotation(previous);
+        var logger = new Mock<ILogger>();
+        await remote.Configuration.LoadCertificateAsync(logger.Object, null);
+        logger.Invocations.Should().Contain(i => LogLevel.Error.Equals(i.Arguments[0]));
+        var configuration = CreateServerConfiguration(remote);
+        var provider = pooling ? CreatePooledProvider(configuration) : new NonPooledCertificateProvider(configuration);
 
-        await AssertInvalidAsync(remote.Configuration, "*previous Android certificate 'Name: previous*Permission Denied*");
+        await SignWithControllerAsync(configuration, provider, async request =>
+        {
+            (await request.Certificate.Value).Subject.Should().Be("CN=current");
+            (await request.PrivateKey.Value).Should().NotBeNull();
+        });
+        await SignWithControllerAsync(configuration, provider, request =>
+            request.AndroidRotation!.PreviousSigners.Single().Awaiting(s => s.Certificate.Value.AsTask()).Should()
+                .ThrowAsync<InvalidConfigurationException>().WithMessage("*previous Android certificate 'Name: previous*Permission Denied*"));
+
+        previous.IsAvailable = true;
+        await SignWithControllerAsync(configuration, provider, async request =>
+            (await request.AndroidRotation!.PreviousSigners.Single().Certificate.Value).Subject.Should().Be("CN=previous"));
     }
 
     [Test]
-    public async Task Clone_LoadsSeparateInstances()
+    public async Task PreviousCertificates_AreNotUsedForOtherFiles()
     {
         using var remote = new RemoteCertificate("current");
-        using var oldest = new RemoteCertificate("oldest");
         using var previous = new RemoteCertificate("previous");
-        remote.Configuration.AndroidRotation = CreateRotation(oldest, previous);
-        remote.Configuration.AndroidRotation.LineageFile = _lineageFile;
-        remote.Configuration.AndroidRotation.MinSdkVersion = 34;
+        remote.Configuration.AndroidRotation = CreateRotation(previous);
         await remote.Configuration.LoadCertificateAsync(NullLogger.Instance, null);
+        var configuration = CreateServerConfiguration(remote);
+        var provider = CreatePooledProvider(configuration);
 
-        var clone = await remote.Configuration.CloneForSigningAsync(new NullLogger<CertificateConfiguration>(),
-            Mock.Of<IHardwareCertificateUnlocker>());
+        for (var i = 0; i < 3; i++)
+        {
+            await SignWithControllerAsync(configuration, provider, async request => await request.PrivateKey.Value);
+        }
 
-        var rotation = clone.AndroidRotation!;
-        rotation.LineageFile.Should().Be(_lineageFile);
-        rotation.MinSdkVersion.Should().Be(34);
-        rotation.PreviousCertificates.Select(c => c.Certificate!.Subject).Should().Equal("CN=oldest", "CN=previous");
-        rotation.PreviousCertificates[0].Certificate.Should().NotBeSameAs(oldest.Configuration.Certificate);
-        rotation.PreviousCertificates[0].PrivateKey.Should().NotBeSameAs(oldest.Configuration.PrivateKey);
+        remote.SignatureCount.Should().Be(3);
+        previous.LoadCount.Should().Be(1, "it is only loaded at startup");
+        previous.SignatureCount.Should().Be(0);
     }
 
     [Test]
@@ -228,12 +237,13 @@ public class AndroidRotationConfigurationTest
         remote.Configuration.AndroidRotation = CreateRotation(oldest, previous);
         await remote.Configuration.LoadCertificateAsync(NullLogger.Instance, null);
         previous.IsAvailable = false;
+        var clone = await remote.Configuration.CloneForSigningAsync(new NullLogger<CertificateConfiguration>(),
+            Mock.Of<IHardwareCertificateUnlocker>());
 
-        await remote.Configuration.Awaiting(c => c.CloneForSigningAsync(new NullLogger<CertificateConfiguration>(),
-            Mock.Of<IHardwareCertificateUnlocker>()).AsTask()).Should().ThrowAsync<InvalidConfigurationException>();
+        await FluentActions.Awaiting(() => UsePreviousAsync(remote, clone, 0)).Should().ThrowAsync<InvalidConfigurationException>();
 
-        remote.DisposedKeys.Should().Be(1);
         oldest.DisposedKeys.Should().Be(1);
+        remote.DisposedKeys.Should().Be(0);
     }
 
     [TestCase(true)]
@@ -323,35 +333,39 @@ public class AndroidRotationConfigurationTest
         await remote.Configuration.LoadCertificateAsync(NullLogger.Instance, null);
         var provider = CreatePooledProvider(CreateServerConfiguration(remote));
         var accessor = provider.Get(null, null)!;
-        var used = (await accessor.UseCertificate()).AndroidRotation!.PreviousCertificates.Single();
+        var used = await UsePreviousAsync(remote, await accessor.UseCertificate(), 0);
 
         await provider.DestroyAsync(accessor);
 
-        used.Certificate!.Handle.Should().Be(IntPtr.Zero);
+        used.Handle.Should().Be(IntPtr.Zero);
         previous.DisposedKeys.Should().Be(1);
         previous.Configuration.Certificate!.Handle.Should().NotBe(IntPtr.Zero);
     }
 
     [Test]
-    public async Task PooledProvider_ReplacesPooledItemsWithBrokenPreviousCertificate()
+    public async Task PooledProvider_ReplacesBrokenPreviousCertificate()
     {
         using var remote = new RemoteCertificate("current");
         using var previous = new RemoteCertificate("previous");
         remote.Configuration.AndroidRotation = CreateRotation(previous);
         await remote.Configuration.LoadCertificateAsync(NullLogger.Instance, null);
         var provider = CreatePooledProvider(CreateServerConfiguration(remote));
-
         var accessor = provider.Get(null, null)!;
-        var broken = await accessor.UseCertificate();
+        var broken = await UsePreviousAsync(remote, await accessor.UseCertificate(), 0);
         await provider.ReturnAsync(null, accessor);
         previous.FailingSignatures = 1;
 
-        var replacement = await provider.Get(null, null)!.UseCertificate();
+        var replacement = await UsePreviousAsync(remote, await provider.Get(null, null)!.UseCertificate(), 0);
 
         replacement.Should().NotBeSameAs(broken);
         previous.FailingSignatures.Should().Be(0);
         previous.LoadCount.Should().Be(3);
     }
+
+    private static async Task<X509Certificate2> UsePreviousAsync(RemoteCertificate baseCertificate,
+        CertificateConfiguration used, int index) =>
+        await baseCertificate.Configuration.AndroidRotation!.ToSigningRotation(() => ValueTask.FromResult(used))
+            .PreviousSigners[index].Certificate.Value;
 
     private static SigningServerConfiguration ParseServerConfiguration(string json)
     {
@@ -363,10 +377,9 @@ public class AndroidRotationConfigurationTest
         return configuration;
     }
 
-    private static Task AssertInvalidAsync(CertificateConfiguration configuration, string message)
+    private static void AssertInvalid(AndroidRotationConfiguration rotation, string message)
     {
-        return configuration.Awaiting(c => c.LoadCertificateAsync(NullLogger.Instance, null))
-            .Should().ThrowAsync<InvalidConfigurationException>().WithMessage(message);
+        rotation.Invoking(r => r.Validate()).Should().Throw<InvalidConfigurationException>().WithMessage(message);
     }
 
     private static AndroidRotationConfiguration CreateRotation(params RemoteCertificate[] previous)
@@ -477,6 +490,7 @@ public class AndroidRotationConfigurationTest
         public bool IsAvailable { get; set; } = true;
         public int FailingSignatures { get; set; }
         public int LoadCount { get; private set; }
+        public int SignatureCount { get; private set; }
 
         public int DisposedKeys => _client.DisposeCount;
 
@@ -493,6 +507,7 @@ public class AndroidRotationConfigurationTest
                         null, null));
             }
 
+            SignatureCount++;
             if (FailingSignatures > 0)
             {
                 FailingSignatures--;

@@ -22,6 +22,7 @@ internal static class Win32
     public const uint SIGNER_TIMESTAMP_RFC3161 = 2;
 
     public const int S_OK = 0;
+    public const int ERROR_BAD_FORMAT = unchecked((int)0x8007000B);
 
     public const uint SIGNER_NO_ATTR = 0;
     public const uint SIGNER_CERT_STORE = 2;

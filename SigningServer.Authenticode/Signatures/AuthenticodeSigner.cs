@@ -24,6 +24,7 @@ public sealed class AuthenticodeSigner(
     private static readonly Asn1Tag Context0 = new(TagClass.ContextSpecific, 0);
     private static readonly Asn1Tag Context1 = new(TagClass.ContextSpecific, 1);
 
+    public X509Certificate2 Certificate => certificate;
     public HashAlgorithmName HashAlgorithm => hashAlgorithm;
 
     /// <summary>

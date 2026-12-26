@@ -6,7 +6,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using SigningServer.Core;
-using SigningServer.MsSign;
+using SigningServer.Authenticode;
 
 namespace SigningServer.Test;
 
@@ -22,9 +22,9 @@ public class AppxSigningToolTest : UnitTestBase
             .BeFalse();
     }
 
-    private static AppxSigningTool CreateSignTool()
+    private static AuthenticodeSigningTool CreateSignTool()
     {
-        return new AppxSigningTool(AssemblyEvents.LoggerProvider.CreateLogger<AppxSigningTool>());
+        return new AuthenticodeSigningTool(AssemblyEvents.LoggerProvider.CreateLogger<AuthenticodeSigningTool>());
     }
 
     [Test]

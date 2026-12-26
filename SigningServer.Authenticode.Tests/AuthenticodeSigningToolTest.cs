@@ -77,12 +77,22 @@ public class AuthenticodeSigningToolTest
         response.ResultFiles.Should().BeNull();
     }
 
+    /// <summary>
+    /// The package was signed by Windows.
+    /// </summary>
+    [Test]
+    public async Task DetectsSignedAppPackages()
+    {
+        (await _tool.IsFileSignedAsync(CopyTestFile("signed", "appx"), default)).Should().BeTrue();
+        (await _tool.IsFileSignedAsync(CopyTestFile("unsigned", "appx"), default)).Should().BeFalse();
+    }
+
     [Test]
     public void SupportsAuthenticodeFormats()
     {
         _tool.IsFileSupported("Setup.EXE").Should().BeTrue();
         _tool.IsFileSupported("Setup.zip").Should().BeFalse();
-        _tool.SupportedFileExtensions.Should().BeEquivalentTo(Extensions.Concat(["ps1", "psm1"]).Select(e => "." + e));
+        _tool.SupportedFileExtensions.Should().BeEquivalentTo(Extensions.Concat(["ps1", "psm1", "appx", "msix", "appxbundle", "msixbundle"]).Select(e => "." + e));
         _tool.SupportedHashAlgorithms.Should().Contain(["SHA1", "SHA256", "SHA384", "SHA512"]);
     }
 

@@ -8,10 +8,11 @@ Every format rule in `SigningServer.Authenticode` and a public source for it. Pu
 
 This is a statement about the *knowledge*, not about how the code was developed: the original DLLs were analysed as well.
 Links are pinned. This table is the index; the full description of each rule with all its sources is in the specification:
-[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md), [cabinet](cabinet.md), [installer](installer.md), [powershell](powershell.md).
+[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md), [cabinet](cabinet.md), [installer](installer.md), [powershell](powershell.md), [app-package](app-package.md).
 
 Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8ea6f52106845d7/src/` (MIT) ·
 **FCS** `github.com/Genbox/FastCodeSign/blob/c2e4aacb35ef0f53c64b4cd82b88a2d4dd937d82/Src/` (MIT) ·
+**MSIX** `github.com/microsoft/msix-packaging/blob/88dc8424618fd4ab5a3362c2ff94b2c303d01dc1/src/` (MIT, Microsoft) ·
 **RELIC** `github.com/sassoftware/relic/blob/265decd3719d90d693665b63c13deeaec88016c7/lib/` (Apache-2.0) ·
 **WINE** `github.com/wine-mirror/wine/blob/4b6832c74120862389b8a273a68a00efd1fbc288/dlls/` (LGPL, forbids disassembly) ·
 **AUTHPE** [Windows Authenticode PE Signature Format](http://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
@@ -76,7 +77,7 @@ Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8e
 | `ComputeContentDigest` | Class id of every storage after its content | P, T | [ebourg 2023, found by testing](https://github.com/ebourg/jsign/issues/149#issuecomment-1574906757); own test |
 | same | `MsiDigitalSignatureEx` is digested at its sorted place | P, T | [osslsigncode PR 508](https://github.com/mtrojnar/osslsigncode/pull/508), checked with a file signed by Microsoft; own test |
 | `ComputePropertiesDigest` | `MsiDigitalSignatureEx` over names, sizes, class ids, state bits, times | P, T | RELIC `authenticode/msiverify.go#L209`; own test |
-| `SpcSipInfo` | SEQUENCE of version, GUID, five zeros | M | microsoft/msix-packaging `src/msix/PAL/Crypto/OpenSSL/SignatureCreator.cpp#L193-L205` |
+| `SpcSipInfo` | SEQUENCE of version, GUID, five zeros | M | MSIX `msix/PAL/Crypto/OpenSSL/SignatureCreator.cpp#L193-L205` |
 | `FormatId`, version 2 | Values for installer packages | M, P | GUID: microsoft/MSIX-Toolkit `wintrust.dll.ini`; version: visible in packages signed by signtool, FCS `FastCodeSign/Handlers/MsiFormatHandler.cs#L19` |
 | `EnsureStoragesAreNotEmpty` | Such packages cannot be signed | T | own test |
 
@@ -90,5 +91,22 @@ Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8e
 | `ReadSigned` | Blocks with other line breaks are not recognized by Windows | T | own test |
 | `ComputeDigest` | Digest of the UTF-16LE text without the CR LF before the block | P, T | RELIC `authenticode/powershell.go`; own test |
 | `FormatId`, version 0x10000 | Values for scripts | M, P | GUID: PowerShell/PowerShell `Authenticode.cs#L480`; version: visible in every signed script |
+
+## App packages
+
+| Code | Rule | Class | Source |
+|---|---|---|---|
+| `AppPackageFormat.ComputeDigests` | APPX, AXPC, AXCD, AXCT, AXBM, AXCI: order and content | M | MSIX `msix/PAL/Crypto/OpenSSL/SignatureCreator.cpp#L163-L183`, `msix/pack/Signing.cpp#L146-L209` |
+| `SignatureHeader` | PKCX | M | MSIX `inc/internal/AppxSignature.hpp` |
+| `PackageFormatId`, `Version` | Values for packages | M | MSIX `SignatureCreator.cpp#L193-L205` |
+| `BundleFormatId` | Value for bundles | P, T | visible in every signed bundle, for example in the test data of MSIX; own test |
+| `PackageArchive`, `PackageFile` | Zip records, ZIP64 | M, T | PKWARE APPNOTE; MSIX `msix/common/ZipObject.cpp#L634-L660`; own test |
+| `AddContentType` | Content types of signature and catalog | M | MSIX `msix/pack/ContentType.cpp#L131-L132` |
+| `EnsurePublisherIsSubject`, `BlockMap` | Publisher = subject; hash algorithm and content as in the block map | M | [Sign an app package using SignTool](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool), [How to sign an app package](https://learn.microsoft.com/en-us/windows/win32/appxpkg/how-to-sign-a-package-using-signtool) |
+| `BundledPackages` | Positions and sizes in the manifest; all packages are signed | M, T | MSIX `msix/unpack/AppxPackageObject.cpp`; own test |
+| `CreateCatalogAsync` | Catalog of version 2, SHA-256, `OSAttr` 2:6.2 | M | [microsoft/winappCli](https://github.com/microsoft/winappCli/blob/6a0d8fa79f3078ba94ca1ad174d3cb62902508ad/src/winapp-CLI/WinApp.Cli/Services/CodeIntegrityCatalogService.cs#L22-L26) |
+| `CatalogBuilder` | One SHA-1 and one SHA-256 member per file, sorted by bytes, only the latter with indirect data | M | ARC `Microsoft.DotNet.Build.Tasks.FileCatalog/CatalogBuilder.cs#L112-L131`, `CatalogMemberEncoder.cs` |
+| same | Member info `80 00` and flags `03 02 05 A0` for PE | P, M | published MakeCat catalog `wineyes.cat` in ebourg/jsign with its definition file; flag bits in AUTHPE |
+| same | Name, flags 0x10010001, UTF-16 value with NUL | M, P | [MakeCat](https://learn.microsoft.com/en-us/windows/win32/seccrypto/makecat) (flags); WINE `wintrust/tests/asn.c#L892` (encoding) |
 
 No rule in the code is known only from the DLLs.

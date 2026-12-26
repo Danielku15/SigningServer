@@ -1,6 +1,7 @@
 # Catalog files (cat)
 
-**Status: signing an existing catalog: complete and implemented. Creating a catalog: complete for PE files and for files that are hashed as a whole, not implemented.**
+**Status: signing an existing catalog: complete and implemented. Creating a catalog: complete for PE files and for files that are hashed as a whole.**
+SigningServer creates only catalogs of version 2 for the PE files of [app packages](app-package.md).
 Members of other formats (cabinets, installer packages, ...) are open.
 Filled gaps: G20, G21, G22. Open gaps: G75, G76, G77.
 
@@ -80,7 +81,7 @@ and its tests contain members that `makecat.exe` made. It covers only files that
 | `subjectIdentifier` | hash as text | hash as bytes | [EXP-C]; version 2 also [ARCADE] |
 | Member info attribute | 1.3.6.1.4.1.311.12.2.2 | 1.3.6.1.4.1.311.12.2.3 | [SDK] `WinTrust.h`; [ARCADE]; [EXP-C] |
 
-- **CAT-30** SHA-1 catalogs are deprecated and should not be trusted for security decisions. ([NEWCAT]) *Choice:* version 2 is the default, version 1 is optional.
+- **CAT-30** SHA-1 catalogs are deprecated and should not be trusted for security decisions. ([NEWCAT]) *Choice:* only version 2.
 - **CAT-31** `subjectUsage` is 1.3.6.1.4.1.311.12.1.1 in both versions. ([SDK] `szOID_CATALOG_LIST`; [ARCADE]; [EXP-C])
 
 ### ASN.1
@@ -128,7 +129,7 @@ The names of the two choices in `CatMemberInfo2` are names of this document.
 - **CAT-32** The fields are written in the order of the module; those marked "not written" are left out. ([ARCADE] `EncodeCertificateTrustList`; [EXP-C]: same fields in all 126 catalogs)
 - **CAT-33** `listIdentifier` has 16 bytes. They have no meaning for the check; [ARCADE] derives them from the members to get the same file each time. ([ARCADE]; [EXP-C])
   *Choice:* first 16 bytes of the SHA-256 over all member identifiers in the order of CAT-51, as [ARCADE] does.
-- **CAT-34** `ctlThisUpdate` is a UTCTime with seconds and `Z`. The time is not relevant for the check. ([ARCADE]; [EXP-C]) *Choice:* the current time, with an option for a fixed time.
+- **CAT-34** `ctlThisUpdate` is a UTCTime with seconds and `Z`. The time is not relevant for the check. ([ARCADE]; [EXP-C]) *Choice:* the current time.
 - **CAT-35** `subjectAlgorithm` has NULL parameters: `30 0E 06 0A 2B 06 01 04 01 82 37 0C 01 03 05 00` for version 2, `... 0C 01 02 05 00` for version 1. ([ARCADE]; [EXP-C])
 
 ### Members

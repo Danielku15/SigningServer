@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -12,36 +13,37 @@ using SigningServer.Core;
 namespace SigningServer.MsSign;
 
 /// <summary>
-/// The base for formats which are not supported by SigningServer.Authenticode and need the APIs of Windows.
+/// Signs encrypted app packages with the APIs of Windows, because their format is not documented.
 /// </summary>
-public abstract class NativeSigningTool : ISigningTool
+public class EncryptedAppPackageSigningTool(ILogger<EncryptedAppPackageSigningTool> logger) : ISigningTool
 {
-    private static readonly Dictionary<string, (uint algId, string algOid, HashAlgorithmName algName)>
-        NativeSupportedHashAlgorithms =
-            new(StringComparer
-                .OrdinalIgnoreCase)
-            {
-                ["SHA1"] = (Win32.CALG_SHA1, Win32.OID_OIWSEC_SHA1, HashAlgorithmName.SHA1),
-                ["MD5"] = (Win32.CALG_MD5, Win32.OID_RSA_MD5, HashAlgorithmName.MD5),
-                ["SHA256"] = (Win32.CALG_SHA_256, Win32.OID_OIWSEC_SHA256, HashAlgorithmName.SHA256),
-                ["SHA384"] = (Win32.CALG_SHA_384, Win32.OID_OIWSEC_SHA384, HashAlgorithmName.SHA384),
-                ["SHA512"] = (Win32.CALG_SHA_512, Win32.OID_OIWSEC_SHA512, HashAlgorithmName.SHA512)
-            };
+    private static readonly HashSet<string> SupportedExtensions =
+        new(StringComparer.OrdinalIgnoreCase) { ".eappx", ".eappxbundle", ".emsix", ".emsixbundle" };
 
-    protected ILogger Logger { get; }
+    private static readonly Dictionary<string, (uint AlgorithmId, string Oid, HashAlgorithmName Name)> HashAlgorithms =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SHA256"] = (Win32.CALG_SHA_256, Win32.OID_OIWSEC_SHA256, HashAlgorithmName.SHA256),
+            ["SHA384"] = (Win32.CALG_SHA_384, Win32.OID_OIWSEC_SHA384, HashAlgorithmName.SHA384),
+            ["SHA512"] = (Win32.CALG_SHA_512, Win32.OID_OIWSEC_SHA512, HashAlgorithmName.SHA512)
+        };
 
-    public abstract string FormatName { get; }
+    /// <inheritdoc />
+    public string FormatName => "Encrypted App Packages";
 
-    public abstract IReadOnlyList<string> SupportedFileExtensions { get; }
-    public IReadOnlyList<string> SupportedHashAlgorithms => NativeSupportedHashAlgorithms.Keys.ToArray();
+    /// <inheritdoc />
+    public IReadOnlyList<string> SupportedFileExtensions => SupportedExtensions.ToArray();
 
-    protected NativeSigningTool(ILogger logger)
-    {
-        Logger = logger;
-    }
+    /// <inheritdoc />
+    public IReadOnlyList<string> SupportedHashAlgorithms => HashAlgorithms.Keys.ToArray();
 
-    public abstract bool IsFileSupported(string fileName);
+    /// <inheritdoc />
+    public bool IsFileSupported(string fileName) => SupportedExtensions.Contains(Path.GetExtension(fileName));
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Works for all formats which can be signed on Windows.
+    /// </remarks>
     public ValueTask<bool> IsFileSignedAsync(string inputFileName, CancellationToken cancellationToken)
     {
         using var winTrustFileInfo = new UnmanagedStruct<Win32.WINTRUST_FILE_INFO>(
@@ -69,7 +71,7 @@ public abstract class NativeSigningTool : ISigningTool
 
         var actionId = new Guid(Win32.WINTRUST_ACTION_GENERIC_VERIFY_V2);
         var result = Win32.WinVerifyTrust(IntPtr.Zero, actionId, winTrustData);
-        Logger.LogTrace($"WinVerifyTrust returned {result}");
+        logger.LogTrace($"WinVerifyTrust returned {result}");
 
         switch (result)
         {
@@ -106,29 +108,19 @@ public abstract class NativeSigningTool : ISigningTool
         }
     }
 
-    public async ValueTask<SignFileResponse> SignFileAsync(SignFileRequest signFileRequest,
-        CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public async ValueTask<SignFileResponse> SignFileAsync(SignFileRequest signFileRequest, CancellationToken cancellationToken)
     {
-        var successResult = SignFileResponseStatus.FileSigned;
-
-        if (await IsFileSignedAsync(signFileRequest.InputFilePath, cancellationToken))
+        var isSigned = await IsFileSignedAsync(signFileRequest.InputFilePath, cancellationToken);
+        if (isSigned && !signFileRequest.OverwriteSignature)
         {
-            if (signFileRequest.OverwriteSignature)
-            {
-                Logger.LogTrace($"File {signFileRequest.InputFilePath} is already signed, replacing signature");
-                successResult = SignFileResponseStatus.FileResigned;
-            }
-            else
-            {
-                Logger.LogTrace($"File {signFileRequest.InputFilePath} is already signed, abort signing");
-                return SignFileResponse.FileAlreadySignedError;
-            }
+            logger.LogTrace("File {File} is already signed, abort signing", signFileRequest.InputFilePath);
+            return SignFileResponse.FileAlreadySignedError;
         }
 
-        if (!NativeSupportedHashAlgorithms.TryGetValue(
-                signFileRequest.HashAlgorithm ?? "", out var algId))
+        if (!HashAlgorithms.TryGetValue(signFileRequest.HashAlgorithm ?? "", out var algId))
         {
-            algId = NativeSupportedHashAlgorithms["SHA256"];
+            algId = HashAlgorithms["SHA256"];
         }
 
         var certificate = await signFileRequest.Certificate.Value;
@@ -168,71 +160,38 @@ public abstract class NativeSigningTool : ISigningTool
             new Win32.SIGNER_SIGNATURE_INFO
             {
                 cbSize = (uint)Marshal.SizeOf<Win32.SIGNER_SIGNATURE_INFO>(),
-                algidHash = algId.algId,
+                algidHash = algId.AlgorithmId,
                 dwAttrChoice = Win32.SIGNER_NO_ATTR,
                 union = { pAttrAuthcode = IntPtr.Zero },
                 psAuthenticated = IntPtr.Zero,
                 psUnauthenticated = IntPtr.Zero
             });
-        var (hr, tshr) = SignAndTimestamp(
-            algId.algName,
-            algId.algOid,
-            signFileRequest.InputFilePath, signFileRequest.TimestampServer, signerSubjectInfo.Pointer,
-            signerCert.Pointer,
-            signerSignatureInfo.Pointer, privateKey
-        );
 
-        if (hr == Win32.S_OK && tshr == Win32.S_OK)
+        var result = Sign(algId.Name, algId.Oid, signFileRequest.TimestampServer, signerSubjectInfo.Pointer, signerCert.Pointer,
+            signerSignatureInfo.Pointer, privateKey);
+        if (result != Win32.S_OK)
         {
-            Logger.LogTrace($"{signFileRequest.InputFilePath} successfully signed");
-            return new SignFileResponse(successResult, string.Empty,
-                new[]
-                {
-                    new SignFileResponseFileInfo(signFileRequest.OriginalFileName, signFileRequest.InputFilePath)
-                });
+            var error = result == Win32.ERROR_BAD_FORMAT
+                ? $"The package cannot be signed. Its publisher has to be the subject of the certificate '{certificate.Subject}', and the hash algorithm has to be the one of the package"
+                : new Win32Exception(result).Message;
+            logger.LogError("Signing of {File} failed: {Error} (0x{Result:X8})", signFileRequest.InputFilePath, error, result);
+            return new SignFileResponse(SignFileResponseStatus.FileNotSignedError, error, null);
         }
-        else if (hr != Win32.S_OK)
-        {
-            var exception = new Win32Exception(hr);
-            var errorMessage = !string.IsNullOrEmpty(exception.Message)
-                ? exception.Message
-                : $"signing file failed (0x{hr:x})";
 
-            if ((uint)hr == 0x8007000B)
-            {
-                errorMessage =
-                    $"The appxmanifest does not contain the expected publisher. Expected: <Identity ... Publisher\"{certificate.SubjectName}\" .. />.";
-            }
-
-            Logger.LogError($"{signFileRequest.InputFilePath} signing failed {errorMessage}");
-            return new SignFileResponse(SignFileResponseStatus.FileNotSignedError, errorMessage, null);
-        }
-        else
-        {
-            var errorText = new Win32Exception(tshr).Message;
-            var errorMessage = !string.IsNullOrEmpty(errorText)
-                ? errorText
-                : $"timestamping failed (0x{hr:x})";
-            
-
-            Logger.LogError($"{signFileRequest.InputFilePath} timestamping failed {errorMessage}");
-            return new SignFileResponse(SignFileResponseStatus.FileNotSignedError, errorMessage, null);
-
-        }
+        logger.LogTrace("File {File} successfully signed", signFileRequest.InputFilePath);
+        return new SignFileResponse(isSigned ? SignFileResponseStatus.FileResigned : SignFileResponseStatus.FileSigned, string.Empty,
+            [new SignFileResponseFileInfo(signFileRequest.OriginalFileName, signFileRequest.InputFilePath)]);
     }
 
-    private protected virtual (int hr, int tshr) SignAndTimestamp(
+    private int Sign(
         HashAlgorithmName hashAlgorithmName,
         string timestampHashOid,
-        string inputFileName,
-        string timestampServer,
-        /*PSIGNER_SUBJECT_INFO*/IntPtr signerSubjectInfo,
-        /*PSIGNER_CERT*/IntPtr signerCert,
+        string? timestampServer,
+        /*PSIGNER_SUBJECT_INFO*/ IntPtr signerSubjectInfo,
+        /*PSIGNER_CERT*/ IntPtr signerCert,
         /*PSIGNER_SIGNATURE_INFO*/ IntPtr signerSignatureInfo,
         AsymmetricAlgorithm privateKey)
     {
-        Logger.LogTrace($"Call signing of  {inputFileName}");
-
         int SignCallback(IntPtr pCertContext, IntPtr pvExtra, uint algId, byte[] pDigestToSign, uint dwDigestToSign,
             ref Win32.CRYPTOAPI_BLOB blob)
         {
@@ -241,11 +200,8 @@ public abstract class NativeSigningTool : ISigningTool
             {
                 switch (privateKey)
                 {
-                    case DSA dsa:
-                        digest = dsa.CreateSignature(pDigestToSign);
-                        break;
                     case ECDsa ecdsa:
-                        digest = ecdsa.SignHash(pDigestToSign);
+                        digest = ecdsa.SignHash(pDigestToSign, DSASignatureFormat.Rfc3279DerSequence);
                         break;
                     case RSA rsa:
                         digest = rsa.SignHash(pDigestToSign, hashAlgorithmName, RSASignaturePadding.Pkcs1);
@@ -257,7 +213,7 @@ public abstract class NativeSigningTool : ISigningTool
             catch (Exception e)
             {
                 var hr = e.HResult != 0 ? e.HResult : Win32.NTE_BAD_KEY;
-                Logger.LogError(e, "Failed to sign data reporting {hr}", hr);
+                logger.LogError(e, "Failed to sign data reporting {hr}", hr);
                 return hr;
             }
 
@@ -265,7 +221,7 @@ public abstract class NativeSigningTool : ISigningTool
             Marshal.Copy(digest, 0, resultPtr, digest.Length);
             blob.pbData = resultPtr;
             blob.cbData = (uint)digest.Length;
-            return Win32.S_OK;
+            return 0;
         }
 
         Win32.SignCallback callbackDelegate = SignCallback;
@@ -277,6 +233,10 @@ public abstract class NativeSigningTool : ISigningTool
             callback = Marshal.GetFunctionPointerForDelegate(callbackDelegate),
             pvOpaque = IntPtr.Zero
         });
+        using var unmanagedSipData = new UnmanagedStruct<Win32.APPX_SIP_CLIENT_DATA>(new Win32.APPX_SIP_CLIENT_DATA
+        {
+            pSignerParams = unmanagedSignerParams.Pointer, pAppxSipState = IntPtr.Zero
+        });
         var signerParams = new Win32.SIGNER_SIGN_EX3_PARAMS
         {
             dwFlags = Win32.SIGN_CALLBACK_UNDOCUMENTED,
@@ -286,7 +246,10 @@ public abstract class NativeSigningTool : ISigningTool
             pProviderInfo = IntPtr.Zero,
             psRequest = IntPtr.Zero,
             pCryptoPolicy = IntPtr.Zero,
-            pSignCallback = unmanagedSignInfo.Pointer
+            pSignCallback = unmanagedSignInfo.Pointer,
+            pwszTimestampURL = string.IsNullOrWhiteSpace(timestampServer) ? null : timestampServer,
+            dwTimestampFlags = Win32.SIGNER_TIMESTAMP_RFC3161,
+            pszTimestampAlgorithmOid = timestampHashOid
         };
         unmanagedSignerParams.Fill(signerParams);
 
@@ -300,7 +263,7 @@ public abstract class NativeSigningTool : ISigningTool
             signerParams.pszTimestampAlgorithmOid,
             signerParams.pwszTimestampURL,
             signerParams.psRequest,
-            IntPtr.Zero,
+            unmanagedSipData.Pointer,
             signerParams.pSignerContext,
             signerParams.pCryptoPolicy,
             signerParams.pSignCallback,
@@ -314,36 +277,12 @@ public abstract class NativeSigningTool : ISigningTool
             Win32.SignerFreeSignerContext(signerContext);
         }
 
-        var tshr = Win32.S_OK;
-        if (hr == Win32.S_OK && !string.IsNullOrWhiteSpace(timestampServer))
+        var appxSip = Marshal.PtrToStructure<Win32.APPX_SIP_CLIENT_DATA>(unmanagedSipData.Pointer);
+        if (appxSip.pAppxSipState != IntPtr.Zero)
         {
-            Logger.LogTrace($"Timestamping with url {timestampServer}");
-            var timestampRetries = 5;
-            do
-            {
-                tshr = timestampHashOid == Win32.OID_OIWSEC_SHA1
-                    ? Win32.SignerTimeStamp(signerSubjectInfo, timestampServer)
-                    : Win32.SignerTimeStampEx2(
-                        Win32.SIGNER_TIMESTAMP_RFC3161,
-                        signerSubjectInfo,
-                        timestampServer,
-                        timestampHashOid,
-                        IntPtr.Zero,
-                        IntPtr.Zero,
-                        IntPtr.Zero
-                    );
-                if (tshr == Win32.S_OK)
-                {
-                    Logger.LogTrace("Timestamping succeeded");
-                }
-                else
-                {
-                    Logger.LogTrace($"Timestamping failed with {tshr}, retries: {timestampRetries}");
-                    Thread.Sleep(1000);
-                }
-            } while (tshr != Win32.S_OK && (timestampRetries--) > 0);
+            Marshal.Release(appxSip.pAppxSipState);
         }
 
-        return (hr, tshr);
+        return hr;
     }
 }

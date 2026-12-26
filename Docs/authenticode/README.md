@@ -12,9 +12,10 @@ The specifications document and justify the implementation: a rule in the code h
 | [cabinet.md](cabinet.md) | cab | `SigningServer.Authenticode/Formats/Cabinet*.cs` |
 | [installer.md](installer.md) | msi, including the compound file parts that are needed | `SigningServer.Authenticode/Formats/InstallerFormat.cs`, `SigningServer.Authenticode/CompoundFiles` |
 | [powershell.md](powershell.md) | ps1, psm1 | `SigningServer.Authenticode/Formats/PowerShell*.cs` |
+| [app-package.md](app-package.md) | appx, msix and bundles | `SigningServer.Authenticode/Formats/AppPackageFormat.cs`, `SigningServer.Authenticode/AppPackages`, `SigningServer.Authenticode/Catalogs` |
 | [sources.md](sources.md) | Index from the code to public sources of each rule | |
 
-The other formats still use the Windows APIs (`SigningServer.MsSign`, `SigningServer.ClickOnce`).
+ClickOnce manifests (`SigningServer.ClickOnce`) and encrypted app packages (`SigningServer.MsSign`) still use the Windows APIs.
 Not implemented, although described: nested signatures, page hashes, and changing the timestamp of an existing signature.
 
 ## Origin of the knowledge

@@ -25,6 +25,9 @@ internal static class ObjectIdentifiers
     // Catalogs
     public const string CertificateTrustList = "1.3.6.1.4.1.311.10.1";
     public const string CatalogList = "1.3.6.1.4.1.311.12.1.1";
+    public const string CatalogListMember2 = "1.3.6.1.4.1.311.12.1.3";
+    public const string CatalogNameValue = "1.3.6.1.4.1.311.12.2.1";
+    public const string CatalogMemberInfo2 = "1.3.6.1.4.1.311.12.2.3";
 
     // Extended key usages
     public const string CodeSigning = "1.3.6.1.5.5.7.3.3";

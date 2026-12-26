@@ -17,7 +17,7 @@ public class DefaultSigningToolProvider : EnumerableSigningToolProvider
                 new AuthenticodeSigningTool(loggerFactory.CreateLogger<AuthenticodeSigningTool>()),
                 new AndroidApkSigningTool(), 
                 new JarSigningTool(),
-                new AppxSigningTool(loggerFactory.CreateLogger<AppxSigningTool>()),
+                new EncryptedAppPackageSigningTool(loggerFactory.CreateLogger<EncryptedAppPackageSigningTool>()),
                 new ClickOnceSigningTool(loggerFactory.CreateLogger<ClickOnceSigningTool>()),
                 new NuGetSigningTool(loggerFactory.CreateLogger<NuGetSigningTool>())
             })

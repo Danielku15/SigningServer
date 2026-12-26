@@ -105,6 +105,12 @@ public sealed class PortableExecutableFormat : IAuthenticodeFormat
     }
 
     /// <summary>
+    /// Computes the digest of an image, which does not depend on an existing signature.
+    /// </summary>
+    internal static byte[] ComputeDigest(Stream image, HashAlgorithmName hashAlgorithm) =>
+        ComputeDigest(image, PortableExecutableLayout.Read(image), hashAlgorithm);
+
+    /// <summary>
     /// Computes the digest of everything except the fields which change when the signature is added.
     /// </summary>
     private static byte[] ComputeDigest(Stream image, PortableExecutableLayout layout, HashAlgorithmName hashAlgorithm)

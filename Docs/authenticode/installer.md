@@ -262,7 +262,7 @@ For an installation that is covered completely by signatures, Microsoft asks for
 3. **MSI-118** A verifier on Windows ignores bytes behind the message. ([EXP-W]) *Choice:* a reader accepts and reports them.
 
    > **GAP G30 (filled, S2 and EXP):** MSI-117, MSI-118.
-4. *Choice:* the package counts as signed if the file ends exactly with its last sector (MSI-133), the content digest is right, and with version 2 also the extended stream. This gives the same answer as Windows for changed files. ([EXP-W])
+4. *Choice:* the package counts as signed if the file ends exactly with its last sector (MSI-133), its header is consistent (MSI-136), the content digest is right, and with version 2 also the extended stream. This gives the same answer as Windows for changed files. ([EXP-W])
 5. Parse the message with [signature.md](signature.md) and read the provider version of the signed content (MSI-131). It decides whether the extended stream is checked (MSI-127).
 
 ## Digest calculation
@@ -360,6 +360,7 @@ Found in the experiments. These are properties of the tested build; files that W
   ([EXP-W]) This matters most in version 4, where one sector holds 4096 bytes: a stream or signature of exactly 4096 bytes, or a mini stream of one sector, at the end of the file. Files created with the Windows storage functions
   and signed with `signtool` fail in the same way.
 - **MSI-135** A storage without any child: `signtool` crashes or writes a signature without content, and an own signature is rejected. ([EXP-W])
+- **MSI-136** The numbers of directory and FAT sectors in the header have to be right (`TRUST_E_SUBJECT_FORM_UNKNOWN`), and in version 4 the unused rest of the header sector has to be zero (`TRUST_E_BAD_DIGEST`). ([EXP-W])
 
 *Choice:* the writer always places the FAT sectors at the end of the file. This was accepted in both versions and for all tested contents, also for version 4 files for which `signtool` writes invalid signatures. ([EXP-W]) Reject packages with an empty storage.
 

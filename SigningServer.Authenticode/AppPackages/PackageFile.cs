@@ -49,12 +49,14 @@ internal sealed record PackageFile
         return Method == Stored ? data : new DeflateStream(data, CompressionMode.Decompress);
     }
 
+    /// <exception cref="InvalidDataException">The content is damaged.</exception>
     public byte[] ReadContent()
     {
         using var content = Open();
         var bytes = new byte[checked((int)Length)];
-        content.ReadExactly(bytes);
-        return bytes;
+        return content.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) == bytes.Length
+            ? bytes
+            : throw new InvalidDataException($"The file '{Name}' in the package is damaged");
     }
 
     /// <summary>

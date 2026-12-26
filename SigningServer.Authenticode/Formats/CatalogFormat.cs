@@ -21,7 +21,7 @@ public sealed class CatalogFormat : IAuthenticodeFormat
     public bool IsSigned(Stream file)
     {
         var catalog = Read(file);
-        if (catalog.SignerInfos.Count == 0)
+        if (catalog.SignerInfos.Count == 0 || HasDataBehindCatalog(file))
         {
             return false;
         }
@@ -71,6 +71,12 @@ public sealed class CatalogFormat : IAuthenticodeFormat
         }
 
         throw new InvalidDataException("The file is not a catalog");
+    }
+
+    private static bool HasDataBehindCatalog(Stream file)
+    {
+        AsnDecoder.ReadEncodedValue(file.ReadBytes(0, checked((int)file.Length)), AsnEncodingRules.BER, out _, out _, out var length);
+        return length != file.Length;
     }
 
     private static void Write(Stream file, byte[] catalog)

@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using SigningServer.Authenticode.Formats;
 
 namespace SigningServer.Authenticode.CompoundFiles;
 
@@ -70,6 +71,9 @@ internal sealed class CompoundFile
         }
 
         _miniStreamSectors = Root.Length == 0 ? [] : _fat.GetChain(Root.StartSector).ToList();
+        HasConsistentHeader = ReadUInt32(40) == (_sectorSize == HeaderSize ? 0 : _entries.Count * CompoundFileEntry.EncodedSize / _sectorSize) &&
+                              ReadUInt32(44) == _fat.Count * sizeof(uint) / _sectorSize &&
+                              file.ReadBytes(HeaderSize, _sectorSize - HeaderSize).All(unused => unused == 0);
 
         ushort ReadUInt16(int offset) => BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(offset));
         uint ReadUInt32(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(offset));
@@ -77,6 +81,9 @@ internal sealed class CompoundFile
 
     /// <summary>The root storage.</summary>
     public CompoundFileEntry Root => _entries[0];
+
+    /// <summary>Whether the numbers of sectors in the header are right and its unused part is empty.</summary>
+    public bool HasConsistentHeader { get; }
 
     /// <summary>Whether the file ends exactly with its last sector.</summary>
     public bool HasExactLength => _file.Length == (_fat.UsedCount + 1L) * _sectorSize;

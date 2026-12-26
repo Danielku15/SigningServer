@@ -33,7 +33,7 @@ public sealed class InstallerFormat : IAuthenticodeFormat
     public bool IsSigned(Stream file)
     {
         var package = Read(file);
-        if (package.FindStream(SignatureStream) is not { } signature || !package.HasExactLength)
+        if (package.FindStream(SignatureStream) is not { } signature || !package.HasExactLength || !package.HasConsistentHeader)
         {
             return false;
         }

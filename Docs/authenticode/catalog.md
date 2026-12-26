@@ -48,7 +48,7 @@ and its tests contain members that `makecat.exe` made. It covers only files that
 
 - **CAT-10** The state of a catalog is given by `signerInfos`. An unsigned catalog has an empty `digestAlgorithms` set, no certificates and an empty `signerInfos` set. ([ARCADE])
 - **CAT-11** *Choice:* read the outer structure as BER and keep the exact bytes of the `CertificateTrustList`. Reject the file if the content type is not szOID_CTL.
-- **CAT-21** *Choice:* a catalog counts as signed if it has a signer whose messageDigest attribute is the digest of the content (CAT-13).
+- **CAT-21** *Choice:* a catalog counts as signed if it has a signer whose messageDigest attribute is the digest of the content (CAT-13), and if the file ends with the message. Windows rejects catalogs with data behind it (own experiment, Windows 11 build 26300.10253).
 
 ### Signed content
 

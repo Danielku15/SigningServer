@@ -15,5 +15,6 @@ This document tries to list out breaking changes between versions
     * PowerShell scripts in UTF-16 without byte order mark are rejected.
     * App packages whose files were changed after the package was created are rejected. Previously they could be signed, but not installed.
 * The project `SigningServer.MsSign` was removed.
+* The standalone client signs all supported files of a directory. Previously it only signed files which were specified directly and ignored directories.
 * App packages can be signed without a timestamp server.
 * ClickOnce manifests are signed without the Windows APIs. They always use SHA-256, also for certificates with a SHA-1 signature, and timestamps are only requested with RFC 3161. Previously the older protocol was tried as well if this failed.

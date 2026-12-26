@@ -216,6 +216,7 @@ public class StandaloneSigningClient : SigningClient<StandaloneSigningClientConf
                 tool.SupportedHashAlgorithms
             )).ToList()
         );
+        SupportedFileFormats.UnionWith(ServerCapabilities.SupportedFormats.SelectMany(format => format.SupportedFileExtensions));
 
         await Configuration.Server.LoadCertificateAsync(Logger, null /* no HSM Support */);
     }

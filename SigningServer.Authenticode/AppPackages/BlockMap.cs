@@ -1,0 +1,103 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Xml.Linq;
+
+namespace SigningServer.Authenticode.AppPackages;
+
+/// <summary>
+/// The list of all files of a package with the hashes of their blocks.
+/// </summary>
+internal sealed class BlockMap
+{
+    public const string FileName = "AppxBlockMap.xml";
+
+    private const int BlockSize = 65536;
+
+    private static readonly Dictionary<string, HashAlgorithmName> HashMethods = new()
+    {
+        ["http://www.w3.org/2001/04/xmlenc#sha256"] = HashAlgorithmName.SHA256,
+        ["http://www.w3.org/2001/04/xmldsig-more#sha384"] = HashAlgorithmName.SHA384,
+        ["http://www.w3.org/2001/04/xmlenc#sha512"] = HashAlgorithmName.SHA512
+    };
+
+    private readonly XDocument _document;
+
+    private BlockMap(XDocument document)
+    {
+        _document = document;
+        var method = document.Root!.GetAttribute("HashMethod");
+        HashAlgorithm = HashMethods.TryGetValue(method, out var algorithm)
+            ? algorithm
+            : throw new InvalidDataException($"The hash algorithm '{method}' of the package is not supported");
+    }
+
+    public HashAlgorithmName HashAlgorithm { get; }
+
+    public static BlockMap Read(PackageArchive package) => new(PackageXml.Load(package, FileName));
+
+    /// <summary>
+    /// Compares the files with their hashes. Windows refuses to sign packages with differences.
+    /// </summary>
+    /// <param name="files">The files which have to be in the block map.</param>
+    public void EnsureContentIsUnchanged(IEnumerable<PackageFile> files)
+    {
+        var entries = _document.Root!.GetChildren("File").ToDictionary(f => f.GetAttribute("Name"), StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files)
+        {
+            if (!entries.Remove(ToBlockMapName(file.Name), out var entry) || !HasContent(entry, file))
+            {
+                throw new InvalidDataException($"The file '{file.Name}' of the package does not match the block map");
+            }
+        }
+
+        if (entries.Count > 0)
+        {
+            throw new InvalidDataException($"The file '{entries.Keys.First()}' of the block map is missing in the package");
+        }
+    }
+
+    /// <summary>
+    /// Replaces the entry of an uncompressed file.
+    /// </summary>
+    public void Update(PackageFile file, byte[] content)
+    {
+        var entry = _document.Root!.GetChildren("File").Single(f => f.GetAttribute("Name").Equals(ToBlockMapName(file.Name), StringComparison.OrdinalIgnoreCase));
+        entry.SetAttributeValue("Size", content.Length);
+        entry.SetAttributeValue("LfhSize", file.Record[0].Length);
+        entry.ReplaceNodes(content.Chunk(BlockSize).Select(block =>
+            new XElement(entry.Name.Namespace + "Block", new XAttribute("Hash", ComputeHash(block)))));
+    }
+
+    public byte[] Encode() => PackageXml.Encode(_document);
+
+    private bool HasContent(XElement entry, PackageFile file)
+    {
+        if (entry.GetNumber("Size") != file.Length)
+        {
+            return false;
+        }
+
+        using var content = file.Open();
+        var buffer = new byte[BlockSize];
+        foreach (var block in entry.GetChildren("Block"))
+        {
+            var length = content.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            if (block.GetAttribute("Hash") != ComputeHash(buffer.AsSpan(0, length)))
+            {
+                return false;
+            }
+        }
+
+        return content.ReadAtLeast(buffer, 1, throwOnEndOfStream: false) == 0;
+    }
+
+    private string ComputeHash(ReadOnlySpan<byte> block) => Convert.ToBase64String(CryptographicOperations.HashData(HashAlgorithm, block));
+
+    /// <summary>
+    /// Converts the percent-encoded name in the archive.
+    /// </summary>
+    private static string ToBlockMapName(string name) => Uri.UnescapeDataString(name).Replace('/', '\\');
+}

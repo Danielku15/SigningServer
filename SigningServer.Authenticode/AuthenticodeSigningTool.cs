@@ -18,6 +18,10 @@ namespace SigningServer.Authenticode;
 /// </summary>
 public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : ISigningTool
 {
+    private const int SharingViolation = unchecked((int)0x80070020);
+    private const int MaxOpenAttempts = 10;
+    private static readonly TimeSpan OpenRetryDelay = TimeSpan.FromMilliseconds(50);
+
     private static readonly PortableExecutableFormat PortableExecutable = new();
     private static readonly PowerShellFormat PowerShell = new();
     private static readonly AppPackageFormat AppPackage = new();
@@ -90,7 +94,7 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
         try
         {
             var signer = await CreateSignerAsync(signFileRequest);
-            await using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            await using var file = await OpenForChangeAsync(path, cancellationToken);
             await GetFormat(path).SignAsync(file, signer, cancellationToken);
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -126,6 +130,24 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
             AdditionalCertificates = CertificateChain.GetIssuers(certificate, logger),
             TimestampServer = TimestampServer.Create(request.TimestampServer, hashAlgorithm)
         };
+    }
+
+    /// <summary>
+    /// Opens a file and waits if it is in use. Virus scanners on Windows open files directly after they were written.
+    /// </summary>
+    private static async Task<FileStream> OpenForChangeAsync(string path, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1;; attempt++)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            }
+            catch (IOException e) when (e.HResult == SharingViolation && attempt < MaxOpenAttempts)
+            {
+                await Task.Delay(OpenRetryDelay * attempt, cancellationToken);
+            }
+        }
     }
 
     private static IAuthenticodeFormat GetFormat(string fileName) => Formats[Path.GetExtension(fileName)];

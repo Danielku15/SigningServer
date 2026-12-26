@@ -13,12 +13,12 @@ namespace SigningServer.Authenticode.Timestamps;
 /// </summary>
 public abstract class HttpTimestampServer(HttpClient client, Uri address) : ITimestampServer
 {
-    private const int MaxAttempts = 3;
+    private const int MaxAttempts = 6;
 
     /// <summary>
     /// The pause after the first failed attempt. It gets longer with every attempt.
     /// </summary>
-    internal TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(2);
+    internal TimeSpan RetryDelay { get; init; } = TimeSpan.FromMilliseconds(500);
 
     /// <inheritdoc />
     /// <exception cref="TimestampException">The server did not provide a valid timestamp.</exception>

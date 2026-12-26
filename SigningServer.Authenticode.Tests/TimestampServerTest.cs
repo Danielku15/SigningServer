@@ -194,10 +194,10 @@ public class TimestampServerTest
     #region Repetition
 
     [Test]
-    public async Task ServerErrorsAreRepeatedThreeTimes()
+    public async Task ServerErrorsAreRepeatedUpToSixTimes()
     {
         var authority = new TestTimestampAuthority();
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 6; i++)
         {
             authority.PreparedAnswers.Enqueue(() => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         }
@@ -205,7 +205,7 @@ public class TimestampServerTest
         var request = () => RequestRfc3161(authority);
 
         await request.Should().ThrowAsync<TimestampException>().WithMessage($"*{TestTimestampAuthority.Address}*503*");
-        authority.Requests.Should().HaveCount(3);
+        authority.Requests.Should().HaveCount(6);
     }
 
     [Test]

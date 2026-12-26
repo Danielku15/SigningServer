@@ -172,7 +172,7 @@ Example for a signature value of 256 bytes. The request is 295 bytes long, then 
 ## Errors and repeated requests
 
 - **TS-60** SignTool reports a failed timestamp as a warning. ([SIGNTOOL], `/t`, `/tr`) *Choice:* this project treats it as an error, and the file stays unsigned.
-- **TS-61** No accepted source gives numbers for timeouts and repeats. *Choice:* 30 s timeout and up to 3 attempts with pauses of 2 and 4 seconds.
+- **TS-61** No accepted source gives numbers for timeouts and repeats. *Choice:* 30 s timeout and up to 6 attempts. The first pause is 0.5 seconds, and each one is 0.5 seconds longer than the one before. Public servers answer parallel requests with HTTP 429 now and then.
   Repeat after connection errors, HTTP 5xx and 429, a `failInfo` of time not available or system failure, and answers that cannot be parsed. Do not repeat after other rejections or a failed check of the hash.
 - **TS-62** Every attempt uses a new nonce. ([RFC3161] 2.4.1: it is generated only once)
 

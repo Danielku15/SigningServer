@@ -22,7 +22,6 @@
     <ProjectReference Include="..\SigningServer.ClickOnce\SigningServer.ClickOnce.csproj"/>
     <ProjectReference Include="..\SigningServer.Core\SigningServer.Core.csproj"/>
     <ProjectReference Include="..\SigningServer.Dtos\SigningServer.Dtos.csproj"/>
-    <ProjectReference Include="..\SigningServer.MsSign\SigningServer.MsSign.csproj"/>
     <ProjectReference Include="..\SigningServer.NuGet\SigningServer.NuGet.csproj"/>
     <ProjectReference Include="..\SigningServer.Signing\SigningServer.Signing.csproj"/>
   </ItemGroup>

@@ -5,7 +5,6 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using SigningServer.Authenticode;
-using SigningServer.MsSign;
 
 namespace SigningServer.Test;
 
@@ -22,10 +21,10 @@ public class AuthenticodeSigningToolTest : UnitTestBase
     /// <summary>
     /// Lets Windows check the signature.
     /// </summary>
-    protected override async ValueTask CustomFileSignVerificationAsync(string outputFilePath)
+    protected override ValueTask CustomFileSignVerificationAsync(string outputFilePath)
     {
-        var windows = new EncryptedAppPackageSigningTool(AssemblyEvents.LoggerProvider.CreateLogger<EncryptedAppPackageSigningTool>());
-        (await windows.IsFileSignedAsync(outputFilePath, CancellationToken.None)).Should().BeTrue();
+        WinTrust.ShouldHaveValidSignature(outputFilePath);
+        return ValueTask.CompletedTask;
     }
 
     private static AuthenticodeSigningTool CreateSignTool()

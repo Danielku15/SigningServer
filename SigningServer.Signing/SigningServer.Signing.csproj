@@ -16,7 +16,6 @@
     <ProjectReference Include="..\SigningServer.Authenticode\SigningServer.Authenticode.csproj" />
     <ProjectReference Include="..\SigningServer.ClickOnce\SigningServer.ClickOnce.csproj" />
     <ProjectReference Include="..\SigningServer.Dtos\SigningServer.Dtos.csproj" />
-    <ProjectReference Include="..\SigningServer.MsSign\SigningServer.MsSign.csproj" />
     <ProjectReference Include="..\SigningServer.NuGet\SigningServer.NuGet.csproj" />
   </ItemGroup>
 </Project>

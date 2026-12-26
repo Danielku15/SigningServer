@@ -24,7 +24,7 @@ formats can be signed.
 * Java Archives (.jar)
 * NuGet Packages (.nupkg)
 * OCI Containers by using cosign attach (sign raw signature blobs)
-* Universal Windows Platform (UWP) Apps (.appx, .appxbundle, .eappx, .eappxbundle, .msix)
+* Universal Windows Platform (UWP) Apps (.appx, .appxbundle, .eappx, .eappxbundle, .msix, .msixbundle, .emsix, .emsixbundle)
 
 Clients can customize the hash algorithm used for signing: 
 
@@ -95,8 +95,7 @@ The standalone signing client performs most of the code signing aspects locally.
 computing the digital signature of a locally hashed file. This allows to sign files without uploading the whole file to the server.
 
 The benefit is that not all files have to be fully uploaded saving bandwidth and increasing signing speed.
-The drawback is that signing of some formats might not be available on all platforms. Windows Binary signing relies on native Windows APIs not available on Linux or MacOS. 
-Also Timestamping has to happen locally which increases the complexity.
+No format needs native Windows APIs. The drawback is that timestamping has to happen locally which increases the complexity.
 
 * Perform code signing of files given individual files or directories as input.
 * Perform signing of any file as binary blob (hashing the file as-is and creating a signature) for manual usage.

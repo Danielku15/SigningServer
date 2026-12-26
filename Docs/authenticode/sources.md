@@ -102,12 +102,19 @@ Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8e
 | `BundleFormatId` | Value for bundles | P, T | visible in every signed bundle, for example in the test data of MSIX; own test |
 | `PackageArchive`, `PackageFile` | Zip records, ZIP64 | M, T | PKWARE APPNOTE; MSIX `msix/common/ZipObject.cpp#L634-L660`; own test |
 | `AddContentType` | Content types of signature and catalog | M | MSIX `msix/pack/ContentType.cpp#L131-L132` |
-| `EnsurePublisherIsSubject`, `BlockMap` | Publisher = subject; hash algorithm and content as in the block map | M | [Sign an app package using SignTool](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool), [How to sign an app package](https://learn.microsoft.com/en-us/windows/win32/appxpkg/how-to-sign-a-package-using-signtool) |
+| `PackageRequirements`, `BlockMap` | Publisher = subject; hash algorithm and content as in the block map | M | [Sign an app package using SignTool](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool), [How to sign an app package](https://learn.microsoft.com/en-us/windows/win32/appxpkg/how-to-sign-a-package-using-signtool) |
 | `BundledPackages` | Positions and sizes in the manifest; all packages are signed | M, T | MSIX `msix/unpack/AppxPackageObject.cpp`; own test |
 | `CreateCatalogAsync` | Catalog of version 2, SHA-256, `OSAttr` 2:6.2 | M | [microsoft/winappCli](https://github.com/microsoft/winappCli/blob/6a0d8fa79f3078ba94ca1ad174d3cb62902508ad/src/winapp-CLI/WinApp.Cli/Services/CodeIntegrityCatalogService.cs#L22-L26) |
 | `CatalogBuilder` | One SHA-1 and one SHA-256 member per file, sorted by bytes, only the latter with indirect data | M | ARC `Microsoft.DotNet.Build.Tasks.FileCatalog/CatalogBuilder.cs#L112-L131`, `CatalogMemberEncoder.cs` |
 | same | Member info `80 00` and flags `03 02 05 A0` for PE | P, M | published MakeCat catalog `wineyes.cat` in ebourg/jsign with its definition file; flag bits in AUTHPE |
 | same | Name, flags 0x10010001, UTF-16 value with NUL | M, P | [MakeCat](https://learn.microsoft.com/en-us/windows/win32/seccrypto/makecat) (flags); WINE `wintrust/tests/asn.c#L892` (encoding) |
+| `EncryptedPackage` | Header, footer, padding, places of catalog and signature | T | own test |
+| `EncryptedPackage.EnsureContentIsUnchanged` | Block hashes belong to the encrypted data | T | own test |
+| `EncryptedAppPackageFormat.ComputeDigests` | EAPX, AXEH, AXEF, AXEB, AXPC, AXBM, AXCI: order and content | T | own test |
+| `EncryptedAppPackageFormat`, `PackageFormatId`, `BundleFormatId`, `Version` | Values for encrypted packages and bundles | T | visible in every file signed by `signtool`; own test |
+| `EncryptedAppPackageFormat.SignAsync` | Existing catalogs are signed, all packages of a bundle are signed | T | own test |
+
+The format of encrypted packages is not documented publicly. Its rules were found by experiments only.
 
 ## ClickOnce
 

@@ -4,7 +4,6 @@ using SigningServer.Android;
 using SigningServer.Authenticode;
 using SigningServer.ClickOnce;
 using SigningServer.Core;
-using SigningServer.MsSign;
 using SigningServer.NuGet;
 
 namespace SigningServer.Signing;
@@ -17,7 +16,6 @@ public class DefaultSigningToolProvider : EnumerableSigningToolProvider
                 new AuthenticodeSigningTool(loggerFactory.CreateLogger<AuthenticodeSigningTool>()),
                 new AndroidApkSigningTool(), 
                 new JarSigningTool(),
-                new EncryptedAppPackageSigningTool(loggerFactory.CreateLogger<EncryptedAppPackageSigningTool>()),
                 new ClickOnceSigningTool(loggerFactory.CreateLogger<ClickOnceSigningTool>()),
                 new NuGetSigningTool(loggerFactory.CreateLogger<NuGetSigningTool>())
             })

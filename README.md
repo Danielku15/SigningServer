@@ -277,17 +277,5 @@ It is ported for the Signing Server for proper integration with the certificates
 ### SigningServer.Authenticode
 
 An own implementation of Authenticode signatures which does not need any Windows APIs. It is used for executables (`.exe`, `.dll`, `.sys`, `.arx`), catalogs (`.cat`), cabinets (`.cab`),
-Windows Installer packages (`.msi`), PowerShell scripts (`.ps1`, `.psm1`) and app packages (`.appx`, `.msix`, `.appxbundle`, `.msixbundle`).
+Windows Installer packages (`.msi`), PowerShell scripts (`.ps1`, `.psm1`) and app packages (`.appx`, `.msix`, `.appxbundle`, `.msixbundle`, also encrypted as `.eappx`, `.emsix`, `.eappxbundle`, `.emsixbundle`).
 The file formats, their sources and the origin of the knowledge are described in [Docs/authenticode](Docs/authenticode/README.md).
-
-### SigningServer.MsSign
-
-Signs encrypted app packages (`.eappx`, `.emsix`, `.eappxbundle`, `.emsixbundle`) with the Windows APIs.
-
-While the code in this area is owned by this project, credit goes over to @vcsjones
-and his efforts behind https://github.com/vcsjones/AzureSignTool
-He did an amazing job reverse engineering the new undocumented `SignerSignEx3` function which is the heart behind the
-signing mechanisms
-provided by this library.
-
-Read more about his analysis here: https://vcsjones.dev/azure-signtool/

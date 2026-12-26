@@ -2,7 +2,6 @@
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -60,14 +59,8 @@ public sealed class AppPackageFormat : IAuthenticodeFormat
         var package = PackageArchive.Read(file);
         var isBundle = package.Find(BundleManifestFile) != null;
         var manifest = PackageXml.Load(package, isBundle ? BundleManifestFile : ManifestFile);
-        EnsurePublisherIsSubject(manifest, signer.Certificate);
         var blockMap = BlockMap.Read(package);
-        if (blockMap.HashAlgorithm != signer.HashAlgorithm)
-        {
-            throw new InvalidDataException(
-                $"The package was created with {blockMap.HashAlgorithm} and cannot be signed with {signer.HashAlgorithm}");
-        }
-
+        PackageRequirements.Ensure(manifest, blockMap, signer);
         blockMap.EnsureContentIsUnchanged(package.Files.Where(f =>
             f.Name is not (BlockMap.FileName or ContentTypesFile or SignatureFile or CatalogFile) &&
             (!isBundle || f.Name == BundleManifestFile)));
@@ -115,19 +108,6 @@ public sealed class AppPackageFormat : IAuthenticodeFormat
             RemoveSignatureFiles(package, contentTypes);
             ReplaceContentTypes(package, contentTypes);
             package.Save();
-        }
-    }
-
-    /// <summary>
-    /// Windows only installs packages whose publisher is exactly the subject of the certificate.
-    /// </summary>
-    private static void EnsurePublisherIsSubject(XDocument manifest, X509Certificate2 certificate)
-    {
-        var publisher = manifest.Root!.GetChildren("Identity").FirstOrDefault()?.GetAttribute("Publisher");
-        if (publisher != certificate.Subject)
-        {
-            throw new InvalidDataException(
-                $"The publisher of the package is '{publisher}', but it has to be the subject of the certificate '{certificate.Subject}'");
         }
     }
 

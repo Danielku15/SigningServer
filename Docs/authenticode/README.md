@@ -12,11 +12,11 @@ The specifications document and justify the implementation: a rule in the code h
 | [cabinet.md](cabinet.md) | cab | `SigningServer.Authenticode/Formats/Cabinet*.cs` |
 | [installer.md](installer.md) | msi, including the compound file parts that are needed | `SigningServer.Authenticode/Formats/InstallerFormat.cs`, `SigningServer.Authenticode/CompoundFiles` |
 | [powershell.md](powershell.md) | ps1, psm1 | `SigningServer.Authenticode/Formats/PowerShell*.cs` |
-| [app-package.md](app-package.md) | appx, msix and bundles | `SigningServer.Authenticode/Formats/AppPackageFormat.cs`, `SigningServer.Authenticode/AppPackages`, `SigningServer.Authenticode/Catalogs` |
+| [app-package.md](app-package.md) | appx, msix and bundles, also encrypted | `SigningServer.Authenticode/Formats/AppPackageFormat.cs`, `SigningServer.Authenticode/Formats/EncryptedAppPackageFormat.cs`, `SigningServer.Authenticode/AppPackages`, `SigningServer.Authenticode/Catalogs` |
 | [clickonce.md](clickonce.md) | ClickOnce manifests | `SigningServer.ClickOnce` |
 | [sources.md](sources.md) | Index from the code to public sources of each rule | |
 
-Only encrypted app packages (`SigningServer.MsSign`) still use the Windows APIs.
+No format needs the Windows APIs anymore.
 Not implemented, although described: nested signatures, page hashes, changing the timestamp of an existing signature, and updating the hashes in ClickOnce manifests.
 
 ## Origin of the knowledge

@@ -16,9 +16,15 @@ internal static class PackageXml
     public static XDocument Load(PackageArchive package, string name)
     {
         var file = package.Find(name) ?? throw new InvalidDataException($"The file '{name}' is missing in the package");
+        using var content = file.Open();
+        return Parse(content, name);
+    }
+
+    /// <exception cref="InvalidDataException">The content is not valid XML.</exception>
+    public static XDocument Parse(Stream content, string name)
+    {
         try
         {
-            using var content = file.Open();
             using var reader = XmlReader.Create(content);
             return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
         }

@@ -1,13 +1,12 @@
 # App packages and bundles (appx, msix, appxbundle, msixbundle)
 
-**Status: complete** for unencrypted packages and bundles. Encrypted packages are not covered (G55), SigningServer signs them with the Windows APIs.
-Open gaps: G55, G92. All others are filled.
+**Status: complete.** Open gap: G92. All others are filled.
 
-The digest ranges and the content of the code integrity catalog rest on class EXP: a recomputation over signed packages that Microsoft published, and own experiments. No Microsoft document describes them.
+The digest ranges, the content of the code integrity catalog and everything about encrypted packages rest on class EXP: a recomputation over signed packages that Microsoft published, and own experiments. No Microsoft document describes them.
 
 ## Scope
 
-Signing `.appx` and `.msix` packages and `.appxbundle` and `.msixbundle` bundles, reading and removing their signature. Creating packages from a folder is out of scope, but a signer has to write some zip records.
+Signing `.appx` and `.msix` packages and `.appxbundle` and `.msixbundle` bundles and their encrypted forms, reading and removing their signature. The section "Encrypted packages" describes what differs for the latter. Creating packages from a folder is out of scope, but a signer has to write some zip records.
 Catalogs are specified in [catalog.md](catalog.md), PE digests in [pe.md](pe.md), the PKCS#7 `SignedData`, certificates and algorithms in [signature.md](signature.md), timestamps in [timestamp.md](timestamp.md).
 
 *Derived* marks a statement that follows by logic from the statements named with it. *Choice* marks a decision of this project; it is not a claim about Windows.
@@ -35,6 +34,7 @@ All opened on 2026-12-25. Code links are pinned to the commit in the table.
 | [ENCAPI] | S1 | [IAppxEncryptionFactory](https://learn.microsoft.com/en-us/windows/win32/api/appxpackaging/nn-appxpackaging-iappxencryptionfactory) | opened version |
 | [EXP] | EXP | Signed packages in [MSIX] and in a Microsoft Terminal release, see below | MIT |
 | [EXP-W] | EXP | Own experiments with files signed from this specification, with deliberate deviations, and by `signtool` 10.0.28000.3231; judged by `WinVerifyTrust`, `signtool verify` and `Add-AppxPackage` | Windows 11 build 26300.10253, 2026-12-26 |
+| [EXP-E] | EXP | Own experiments with encrypted packages from `makeappx` 10.0.28000.3231 and `IAppxEncryptionFactory3`, signed by `signtool` 10.0.28000.3231 and from this specification; judged as in [EXP-W] | Windows 11 build 26300.10253, 2026-12-26 |
 
 The Open Packaging Conventions (ECMA-376 part 2, ISO/IEC 29500-2) define `[Content_Types].xml` in general. That text was not opened; all statements about this file come from [MSIX] and [EXP].
 
@@ -302,9 +302,107 @@ Rules, in this order:
 ## Encrypted packages
 
 - **APP-110** `makeappx` can encrypt packages and bundles; the results have the extensions `.eappx`, `.emsix`, `.eappxbundle`, `.emsixbundle`. An API exists for this. [MAKEAPPX], [ENCAPI]
-- **APP-111** *Choice:* these extensions are signed with the Windows APIs. Encrypted packages start with `EXPH` (packages) and are no zip files.
 
-> **GAP G55 (open):** The file format of encrypted packages, their signature and their digest are not described by any source found. Effect: signed with the Windows APIs only.
+No Microsoft document describes the format of these files. All following rules are own experiments, [EXP-E]: files from `makeappx encrypt` with the test key and with an own key, and from the API with SHA-256, SHA-384 and SHA-512 and its options for diffusion and page hashing,
+were signed by `signtool` and compared with their unsigned form. Then files signed from these rules, with deliberate deviations and with single changed bytes, were judged by `WinVerifyTrust`, `signtool verify` and `Add-AppxPackage`.
+Not tested: files larger than 4 GiB, packages with more than one key.
+
+> **GAP G55 (filled, EXP):** how are encrypted packages signed? See APP-111 to APP-138.
+
+### Layout
+
+An encrypted package is no zip file. All numbers are little-endian. Order in the file: header, stored files, footer; behind the footer catalogs and signatures.
+
+- **APP-111** Header. The names of the fields describe what was observed. [EXP-E]
+
+| Offset | Size | Content |
+|---|---|---|
+| 0 | 4 | `EXPH` for a package, `EXBH` for a bundle |
+| 4 | 4 | size of the header |
+| 8 | 4 | 0 |
+| 12 | 2 | version, 1. Windows does not accept other values |
+| 14 | 8 | position of the footer |
+| 22 | 8 | size of the footer |
+| 30 | 8 | number of entries in the footer |
+| 38 | 18 | place of the signature (APP-112), 0 in unsigned files |
+| 56 | 18 | place of the catalog (APP-112), 0 if there is none |
+| 74 | 8 | number of files without the block map |
+| 82 | 4 | size of a key id, 32 |
+| 86 | 2 | number of keys, followed by the key ids |
+| then | | number of characters of the package full name (2 bytes), and with a length in bytes (2) in front of each: the full name, the cipher `XTS-AES`; |
+| then | | diffusion option, 0 or 1 (2 bytes); again with a length in front: the hash method as in APP-40 and the hash of the unpacked block map. Texts are UTF-16 |
+
+- **APP-112** The place of the signature or catalog consists of position (8 bytes), compression (2 bytes; 0 = none, 1 = deflate without zlib header), size of the content (4 bytes) and size in the file (4 bytes). Windows does not check the size of the content. [EXP-E]
+- **APP-113** The footer has 40 bytes per file: `EF`, 40 (2 bytes), index of the key or `0xFFFF` if the file is not encrypted (2 bytes), compression as in APP-112 (2 bytes), and with 8 bytes each: id, position, size of the content, size in the file. [EXP-E]
+- **APP-114** The positions in header and footer count from the start of the package, also if the package is in a bundle. Only the places of signature and catalog count from the start of the bundle. [EXP-E]
+- **APP-115** Encrypted files are padded to a multiple of 512 bytes. The sizes in the footer are those without padding. [EXP-E]
+- **APP-116** The last entry of the footer is the block map. It and the manifest are compressed and never encrypted. [EXP-E]
+- **APP-117** The block map has the namespace `http://schemas.microsoft.com/appx/2015/blockmap` for `BlockMap` and `File`; `Block` keeps the one of 2010. The attribute `Id` of a file is the id in the footer. [EXP-E]
+- **APP-118** The hashes of the blocks belong to the encrypted data including the padding (APP-115), for files without encryption to the content. So all of them can be checked without the key. [EXP-E]
+- **APP-119** `makeappx encrypt` always creates a block map with SHA-256, whichever hash the source package has. The API can create others. [EXP-E]
+- **APP-120** A bundle contains the encrypted packages as they are. The bundle manifest names their position and size, which are also in the footer. Flat bundles (APP-102) have no entries for their packages. [EXP-E]
+
+### Catalog
+
+- **APP-121** If the package contains PE files, `makeappx` and the API already create the catalog of APP-80 to APP-82, in the unsigned form of [catalog.md](catalog.md). It is stored behind the footer. For a bundle, the catalogs of all its packages follow behind the footer of the bundle, which has no catalog of its own. [EXP-E]
+- **APP-122** Signing adds a signature to this catalog and keeps the list of files as it is. So the key is not needed to sign: Windows signs packages with a key it does not know, and installs them. [EXP-E]
+
+### Digest calculation
+
+- **APP-125** The digest is a blob as in APP-60, but it starts with `EAPX` and has these parts, in this order. All hashes have the algorithm of the block map. [EXP-E]
+
+| Order | Tag | Covers |
+|---|---|---|
+| 1 | `AXEH` | the header without the bytes 38 to 73, the places of signature and catalog |
+| 2 | `AXEF` | the footer |
+| 3 | `AXEB` | the block map as stored, compressed |
+| 4 | `AXPC` | everything between header and footer |
+| 5 | `AXBM` | the block map, unpacked |
+| 6 | `AXCI` | package: the signed catalog, unpacked. Bundle: everything between its footer and its signature, as stored: catalogs and signatures of all its packages. Missing if there is nothing |
+
+- **APP-126** With SHA-256 the blob has 184 bytes without and 220 bytes with `AXCI`. A wrong, a missing and a moved part are errors (0x80096010). [EXP-E]
+- **APP-127** `AXPC` of a bundle covers the headers of its packages with the final places of their signatures and catalogs. [EXP-E]
+
+Test vectors: the files signed by `signtool` in `SigningServer.Tests/TestFiles/signed`.
+
+| | `Signed.emsix` | `Signed.emsixbundle` |
+|---|---|---|
+| SHA-256 of the file | `b8d7447827fd4d6203da5a0c5aad22d30ef81997917ee5f4f66b1178b978e93d` | `6794b5d775aa4c6182ece037baccfe5520a76d7bfa9c76d19de8871b30279412` |
+| Header size; footer position and size | 344; 7131, 200 | 354; 15740, 160 |
+| Catalog and signature: position, stored size | 7331, 1384; 8715, 1455 | none; 21569, 1456 |
+| AXEH | `721722e14710ea0e78fd5eb60f5723b397de70549bc55fd8e6d7085e3f0840c5` | `c92909a71fa1b8ad9d37bd45e85606c5711cda47d52a637e4690b81ca91d4c0c` |
+| AXEF | `667affd14b0658321a402a8142a4ad54c2130d3a689e0c3680ff1441182d8340` | `fd3b7aae2174b28f4aa32327f71d709f16b7c863cf53ab49d17520e00f183ff1` |
+| AXEB | `26ce6f4dc59efdb7a803281f00cd4d11129f9e430133dff04ab4a470ee4e8faa` | `1d5c8b5d7b92d6b92d9f1d9a7064c8efcf0b5663bd163591366f2e19dfafdb34` |
+| AXPC | `c21236d6dc514d63fe99190f2c159524eeeea9269c7bc0407231d56e33575c31` | `8adccc72bfca8c98b31ea8cf5cbb96d5fc5d078b518c313f057d1e5211788b6d` |
+| AXBM | `82d18549a7a472f311a190e7e7fcc73ff127de54e401ed08fe82631120050778` | `99887c4db5892304e55d62b27d75acf96aff295a2eddc04e4ab2b54928ca5efb` |
+| AXCI | `8fe64abd7dc7d83a464d2a343b36d044da0cbe80d83f7f494240bcc040056553` | `4c7963a2b1b9f340e0efc2d6af04191da8d66f933ef0b58d95b9bcf40c192620` |
+
+### Signed content
+
+- **APP-130** The signed content has the structure of APP-70 to APP-72 with these values. `WinVerifyTrust` and the installation do not check them; use the ones of Windows. [EXP-E]
+
+| Kind | Version | GUID | GUID bytes in the file |
+|---|---|---|---|
+| package | `0x01000000` | `CF78C6DE-64A2-4799-B506-89ADFF5D16D6` | `DE C6 78 CF A2 64 99 47 B5 06 89 AD FF 5D 16 D6` |
+| bundle | `0x01000000` | `D1D04F0C-9ABA-430D-B0E4-D7E96ACCE66C` | `0C 4F D0 D1 BA 9A 0D 43 B0 E4 D7 E9 6A CC E6 6C` |
+
+- **APP-131** The signature is stored as `PKCX` + PKCS#7 like in APP-51. Windows compresses it; uncompressed signatures are accepted as well. [EXP-E]
+
+### Writing the signature
+
+1. **APP-132** Check the input. `signtool` refuses another publisher and another hash algorithm (0x8007000B, APP-31 and APP-41), and files whose manifest, block map, footer or hash of the block map in the header do not match. [EXP-E]
+   *Choice:* the encrypted files are compared with the block map as well (APP-118). `signtool` signs a package with a changed encrypted file, but it cannot be installed (0x80080207).
+2. **APP-133** Remove everything behind the footer. For each package of the bundle in the order of their position, then for the bundle or for the single package: append the signed catalog if there is one, enter its place in the header, compute the blob, append the signature, enter its place. [EXP-E]
+   Nothing else changes; positions, manifest and block map of a bundle stay as they are.
+3. **APP-134** The signature has to end with the file. Windows does not recognize a package with data behind it (0x800B0003). [EXP-E]
+   *Choice:* catalogs and signatures have to follow the footer without gaps, otherwise the file is refused as damaged. `signtool` drops additional data behind an unsigned bundle.
+4. **APP-135** All packages of a bundle have to be signed, as in unencrypted bundles: `WinVerifyTrust` accepts a bundle with unsigned packages, but it cannot be installed (0x800B0100). A catalog without signature is accepted by both. [EXP-E] *Choice:* it is always signed, as `signtool` does.
+5. **APP-136** *Choice:* the file is not changed before all signatures are complete. `signtool` leaves a changed bundle without valid signature if it fails.
+
+### Signing again and removing the signature
+
+- **APP-137** `signtool` replaces catalogs and signatures when a package is signed again; the result is the same as for the unsigned file. `signtool remove` does not support these files. [EXP-E]
+- **APP-138** *Choice:* removing the signature removes all signatures of a bundle, sets their places to 0 and stores the catalogs without signature. Catalogs must not be removed, because they cannot be created again without the key.
 
 ## Validation and error cases
 
@@ -318,6 +416,7 @@ Rules, in this order:
 | Damaged zip structure, data between directory and end records | reject | 0x80080206 [TROUBLE]; APP-10 |
 | Compressed package in a bundle | reject | APP-100 |
 | Encrypted zip entries | reject | APP-12 |
+| Encrypted package with damaged header or footer | reject | 0x800B0003, 0x8007000D, 0x80080205, 0x80080206 [EXP-E] |
 | Sizes behind the data of a file do not have the length that belongs to its version | reject | G53 |
 | File larger than 4 GiB | write ZIP64 fields where needed (APP-15); not tested on Windows | |
 
@@ -348,7 +447,7 @@ If one of them fails, read the event log `Microsoft-Windows-AppxPackaging/Operat
 | G52 | filled (EXP, S1) | none; duplicates and unusual PE files are a choice (APP-80, APP-86) |
 | G53 | filled (EXP) | none |
 | G54 | filled | sign unsigned inner packages first |
-| G55 | open | encrypted packages need the Windows APIs |
+| G55 | filled (EXP) | none |
 | G91 | filled (EXP) | none |
 | G92 | open | none |
 | G93 | filled (EXP) | none |

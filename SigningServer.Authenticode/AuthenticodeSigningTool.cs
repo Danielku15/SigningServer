@@ -25,6 +25,7 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
     private static readonly PortableExecutableFormat PortableExecutable = new();
     private static readonly PowerShellFormat PowerShell = new();
     private static readonly AppPackageFormat AppPackage = new();
+    private static readonly EncryptedAppPackageFormat EncryptedAppPackage = new();
 
     private static readonly Dictionary<string, IAuthenticodeFormat> Formats =
         new(StringComparer.OrdinalIgnoreCase)
@@ -41,7 +42,11 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
             [".appx"] = AppPackage,
             [".msix"] = AppPackage,
             [".appxbundle"] = AppPackage,
-            [".msixbundle"] = AppPackage
+            [".msixbundle"] = AppPackage,
+            [".eappx"] = EncryptedAppPackage,
+            [".emsix"] = EncryptedAppPackage,
+            [".eappxbundle"] = EncryptedAppPackage,
+            [".emsixbundle"] = EncryptedAppPackage
         };
 
     private static readonly HashAlgorithmName[] HashAlgorithms =

@@ -6,7 +6,6 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -55,27 +54,11 @@ public class ApkSigningToolReferenceTest
     [Test]
     public void SigningBlockAndV4Signature_EqualApkSigner(
         [Values(Aligned, MinSdk24)] string file,
-        [Values("RSA", "RSA4096")] string key,
-        [Values(0, 28, 33, 34)] int rotationMinSdkVersion)
+        [Values("RSA", "RSA4096")] string key)
     {
-        var current = Certificate(key);
+        var signerKey = Key(Certificate(key));
         var official = NewFile("apk");
-        ApkSigningPlan plan;
-        if (rotationMinSdkVersion == 0)
-        {
-            RunApkSigner(["sign", "--v4-signing-enabled", "true", "--out", official, ..KeyArguments(current), TestFile(file)]);
-            plan = ApkSigningPlan.Create(Key(current));
-        }
-        else
-        {
-            var oldest = key == "RSA" ? _pki.Rsa4096 : _pki.Rsa;
-            var lineage = CreateLineage(oldest, current);
-            RunApkSigner(["sign", "--v4-signing-enabled", "true", "--out", official,
-                "--rotation-min-sdk-version", rotationMinSdkVersion.ToString(), "--lineage", lineage,
-                ..KeyArguments(oldest), "--next-signer", ..KeyArguments(current), TestFile(file)]);
-            plan = ApkSigningPlan.Create(Key(current), [Key(oldest)], SigningCertificateLineage.ReadFile(lineage),
-                rotationMinSdkVersion, 21);
-        }
+        RunApkSigner(["sign", "--v4-signing-enabled", "true", "--out", official, ..KeyArguments(signerKey.Certificate), TestFile(file)]);
 
         var bytes = File.ReadAllBytes(official);
         using var reader = new ZipReader(official);
@@ -90,16 +73,9 @@ public class ApkSigningToolReferenceTest
         byte[] GetDigest(HashAlgorithmName hashAlgorithm) => ApkContentDigest.ComputeChunked(handle, blockOffset,
             bytes[directoryOffset..endOffset], end, hashAlgorithm, CancellationToken.None);
 
-        ApkSigningBlock.Create(plan, GetDigest).Should().Equal(bytes[blockOffset..directoryOffset]);
-        ApkSignatureV4.Create(handle, plan, GetDigest, CancellationToken.None).Should()
+        ApkSigningBlock.Create(signerKey, GetDigest).Should().Equal(bytes[blockOffset..directoryOffset]);
+        ApkSignatureV4.Create(handle, signerKey, GetDigest, CancellationToken.None).Should()
             .Equal(File.ReadAllBytes(official + ".idsig"));
-    }
-
-    [Test]
-    public void CreatedLineage_EqualsApkSigner()
-    {
-        var expected = SigningCertificateLineage.ReadFile(CreateLineage(_pki.Rsa, _pki.Rsa4096)).Encode();
-        SigningCertificateLineage.Create([Key(_pki.Rsa), Key(_pki.Rsa4096)]).Encode().Should().Equal(expected);
     }
 
     [Test]
@@ -132,93 +108,6 @@ public class ApkSigningToolReferenceTest
     {
         await FluentActions.Awaiting(() => SignAsync(TestFile(Aligned), _pki.EcP256)).Should()
             .ThrowAsync<NotSupportedException>().WithMessage("*minSdkVersion 18*16*");
-    }
-
-    [Test]
-    public async Task Rotated_UsesCertificateDependingOnAndroidVersion([Values("RSA", "P256")] string oldKey, [Values("RSA4096", "P384")] string newKey)
-    {
-        X509Certificate2 oldest = Certificate(oldKey), current = Certificate(newKey);
-        var signed = await SignAsync(TestFile(MinSdk24), current, new AndroidSigningRotation([Identity(oldest)]));
-
-        AssertVerifies(signed);
-        CertificateUsedOn(signed, 18).Should().Be(Fingerprint(oldest));
-        CertificateUsedOn(signed, 24).Should().Be(Fingerprint(oldest));
-        CertificateUsedOn(signed, 32).Should().Be(Fingerprint(oldest));
-        CertificateUsedOn(signed, 33).Should().Be(Fingerprint(current));
-        CertificateUsedOn(signed, 36).Should().Be(Fingerprint(current));
-    }
-
-    [Test]
-    public async Task Rotated_EarlierThanDefault_IsAccepted()
-    {
-        var signed = await SignAsync(TestFile(MinSdk24), _pki.Rsa4096,
-            new AndroidSigningRotation([Identity(_pki.Rsa)]) { MinSdkVersion = 28 });
-
-        AssertVerifies(signed);
-        CertificateUsedOn(signed, 24).Should().Be(Fingerprint(_pki.Rsa));
-        CertificateUsedOn(signed, 28).Should().Be(Fingerprint(_pki.Rsa4096));
-    }
-
-    [Test]
-    public async Task RenewedCertificateWithSameKey_IsAccepted()
-    {
-        using var renewed = _pki.Renew(_pki.Rsa);
-        var signed = await SignAsync(TestFile(MinSdk24), renewed, new AndroidSigningRotation([Identity(_pki.Rsa)]));
-
-        AssertVerifies(signed);
-        CertificateUsedOn(signed, 32).Should().Be(Fingerprint(_pki.Rsa));
-        CertificateUsedOn(signed, 33).Should().Be(Fingerprint(renewed));
-    }
-
-    [Test]
-    public async Task RotatedTwice_ContainsWholeHistory([Values] bool useLineageFile)
-    {
-        string? lineage = null;
-        if (useLineageFile)
-        {
-            lineage = CreateLineage(_pki.Rsa, _pki.EcP256);
-            RunApkSigner(["rotate", "--in", lineage, "--out", lineage, "--old-signer", ..KeyArguments(_pki.EcP256),
-                "--new-signer", ..KeyArguments(_pki.Rsa4096)]);
-        }
-
-        SigningIdentity[] previous = useLineageFile ? [Identity(_pki.Rsa)] : [Identity(_pki.Rsa), Identity(_pki.EcP256)];
-        var signed = await SignAsync(TestFile(MinSdk24), _pki.Rsa4096, new AndroidSigningRotation(previous) { LineageFile = lineage });
-
-        AssertVerifies(signed);
-        RunApkSigner(["lineage", "--in", signed, "--print-certs"]).Should()
-            .Contain($"Signer #1 in lineage certificate SHA-256 digest: {Fingerprint(_pki.Rsa)}")
-            .And.Contain($"Signer #2 in lineage certificate SHA-256 digest: {Fingerprint(_pki.EcP256)}")
-            .And.Contain($"Signer #3 in lineage certificate SHA-256 digest: {Fingerprint(_pki.Rsa4096)}");
-    }
-
-    [Test]
-    public async Task LineageOfOtherCertificates_IsRejected()
-    {
-        var rotation = new AndroidSigningRotation([Identity(_pki.Rsa)]) { LineageFile = CreateLineage(_pki.Rsa, _pki.EcP256) };
-        var input = CopyTestFile(MinSdk24);
-
-        await FluentActions.Awaiting(() => SignCopyAsync(input, _pki.Rsa4096, rotation)).Should()
-            .ThrowAsync<InvalidOperationException>().WithMessage("*no rotation to the certificate*");
-        File.Exists(input + ".signed").Should().BeFalse();
-        File.Exists(input + ".idsig").Should().BeFalse();
-    }
-
-    [Test]
-    public async Task RotationWithoutPreviousSigners_IsRejected()
-    {
-        await FluentActions.Awaiting(() => SignCopyAsync(CopyTestFile(MinSdk24), _pki.Rsa, new AndroidSigningRotation([])))
-            .Should().ThrowAsync<InvalidOperationException>();
-    }
-
-    [Test]
-    public void ModifiedLineage_IsRejected()
-    {
-        var file = CreateLineage(_pki.Rsa, _pki.Rsa4096);
-        var bytes = File.ReadAllBytes(file);
-        bytes[^300] ^= 1;
-        File.WriteAllBytes(file, bytes);
-
-        FluentActions.Invoking(() => SigningCertificateLineage.ReadFile(file)).Should().Throw<InvalidDataException>();
     }
 
     [Test]
@@ -281,23 +170,20 @@ public class ApkSigningToolReferenceTest
     }
 
     [Test]
-    public async Task HardwareAndRemoteKeys_AreSupported([Values("RSA", "P256")] string key)
+    public async Task HardwareAndRemoteKeys_AreSupported([Values("RSA", "P256", "P384")] string key)
     {
         var certificate = Certificate(key);
-        AsymmetricAlgorithm Hide(X509Certificate2 c) => c.GetRSAPrivateKey() is { } rsa
+        AsymmetricAlgorithm privateKey = certificate.GetRSAPrivateKey() is { } rsa
             ? new HashOnlyRsa(rsa)
-            : new HashOnlyEcDsa(c.GetECDsaPrivateKey()!);
-        var previous = new SigningIdentity(new(() => ValueTask.FromResult(_pki.EcP384)), new(() => ValueTask.FromResult(Hide(_pki.EcP384))));
+            : new HashOnlyEcDsa(certificate.GetECDsaPrivateKey()!);
 
-        var signed = await SignCopyAsync(CopyTestFile(MinSdk24), certificate, new AndroidSigningRotation([previous]), Hide(certificate));
-
-        AssertVerifies(signed);
+        AssertVerifies(await SignCopyAsync(CopyTestFile(MinSdk24), certificate, privateKey));
     }
 
     [Test]
     public async Task KeyOfOtherCertificate_IsRejected()
     {
-        await FluentActions.Awaiting(() => SignCopyAsync(CopyTestFile(MinSdk24), _pki.Rsa, privateKey: _pki.Rsa4096.GetRSAPrivateKey()))
+        await FluentActions.Awaiting(() => SignCopyAsync(CopyTestFile(MinSdk24), _pki.Rsa, _pki.Rsa4096.GetRSAPrivateKey()))
             .Should().ThrowAsync<CryptographicException>();
     }
 
@@ -332,30 +218,11 @@ public class ApkSigningToolReferenceTest
         exitCode.Should().Be(0, output);
     }
 
-    private static string CertificateUsedOn(string apk, int sdkVersion)
-    {
-        var output = RunApkSigner(["verify", "--print-certs", "--min-sdk-version", sdkVersion.ToString(),
-            "--max-sdk-version", sdkVersion.ToString(), apk]);
-        return output.Split('\n')
-            .Where(l => l.Contains("certificate SHA-256 digest: "))
-            .Where(l => Regex.Match(l, @"minSdkVersion=(\d+).*maxSdkVersion=(\d+)") is not { Success: true } range ||
-                        int.Parse(range.Groups[1].Value) <= sdkVersion && sdkVersion <= int.Parse(range.Groups[2].Value))
-            .Select(l => l.Split(' ')[^1].Trim())
-            .Distinct().Should().ContainSingle(output).Subject;
-    }
-
     private static string RunApkSigner(string[] arguments)
     {
         var (exitCode, output) = ReferenceTools.ApkSigner(arguments);
         exitCode.Should().Be(0, output);
         return output;
-    }
-
-    private string CreateLineage(X509Certificate2 oldest, X509Certificate2 current)
-    {
-        var lineage = NewFile("lineage");
-        RunApkSigner(["rotate", "--out", lineage, "--old-signer", ..KeyArguments(oldest), "--new-signer", ..KeyArguments(current)]);
-        return lineage;
     }
 
     private string CreateApkWithLibraries()
@@ -383,29 +250,22 @@ public class ApkSigningToolReferenceTest
         return copy;
     }
 
-    private Task<string> SignAsync(string file, X509Certificate2 certificate, AndroidSigningRotation? rotation = null)
+    private Task<string> SignAsync(string file, X509Certificate2 certificate)
     {
         var copy = NewFile("apk");
         File.Copy(file, copy);
-        return SignCopyAsync(copy, certificate, rotation);
+        return SignCopyAsync(copy, certificate);
     }
 
-    private static async Task<string> SignCopyAsync(string file, X509Certificate2 certificate, AndroidSigningRotation? rotation = null,
-        AsymmetricAlgorithm? privateKey = null)
+    private static async Task<string> SignCopyAsync(string file, X509Certificate2 certificate, AsymmetricAlgorithm? privateKey = null)
     {
-        var identity = Identity(certificate);
-        var response = await new AndroidApkSigningTool().SignFileAsync(new SignFileRequest(file, identity.Certificate,
-            privateKey == null ? identity.PrivateKey : new(() => ValueTask.FromResult(privateKey)), Path.GetFileName(file), "", null, true)
-        {
-            AndroidRotation = rotation
-        }, CancellationToken.None);
+        var response = await new AndroidApkSigningTool().SignFileAsync(new SignFileRequest(file,
+            new(() => ValueTask.FromResult(certificate)), new(() => ValueTask.FromResult(privateKey ?? PrivateKey(certificate))),
+            Path.GetFileName(file), "", null, true), CancellationToken.None);
         response.Status.Should().BeOneOf(SignFileResponseStatus.FileSigned, SignFileResponseStatus.FileResigned);
         response.ResultFiles!.Select(f => f.OutputFilePath).Should().Equal(file + ".signed", file + ".idsig");
         return file + ".signed";
     }
-
-    private static SigningIdentity Identity(X509Certificate2 certificate) => new(
-        new(() => ValueTask.FromResult(certificate)), new(() => ValueTask.FromResult(PrivateKey(certificate))));
 
     private static ApkSignerKey Key(X509Certificate2 certificate) => new(certificate, PrivateKey(certificate));
 

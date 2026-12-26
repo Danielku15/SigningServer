@@ -69,7 +69,7 @@ As a result Signing Server implements this behavior:
     * Only the certificate itself is embedded and no intermediate certificates, as Android does not validate certificate chains.
     * Uncompressed native libraries are aligned to 16 KB, other uncompressed files to 4 bytes.
     * All existing signatures are replaced when a signed file is signed again. The automatic v2 and v3 signatures of debug builds are ignored when checking whether a file is already signed.
-    * If the certificate was changed, the previous certificates can be configured (`AndroidRotation`). The new certificate is then used on Android 13 and newer (scheme v3.1), and the oldest one on all other versions.
+    * There is no support for changing the certificate of an app (key rotation). Android rejects updates which are signed with another certificate, which includes renewed ones.
     * APKs with 65535 or more files or a size of 4 GB are rejected, as Android can't verify their signature.
     * Everything else which differs from `apksigner` is listed in the [comparison](#comparison-with-apksigner) below.
 * `.aab`
@@ -85,7 +85,7 @@ As a result Signing Server implements this behavior:
 ## Comparison with `apksigner`
 
 This section compares Signing Server with `apksigner` of the Android SDK Build-Tools 37.0.0, the latest release as of December 2026.
-Signing with a single certificate is on par, including the change to a new certificate. Special signing modes and the commands which do not sign are missing.
+Signing with a single certificate is on par. Special signing modes and the commands which do not sign are missing.
 
 ### Signature Schemes
 
@@ -94,9 +94,10 @@ Signing with a single certificate is on par, including the change to a new certi
 | v1 (JAR signing) | all | Yes |
 | v2 | 7.0 (API level 24) | Yes |
 | v3 | 9 (API level 28) | Yes |
-| v3.1 (certificate rotation) | 13 (API level 33) | Yes |
+| v3.1 (certificate rotation) | 13 (API level 33) | No |
 | v3.2 (hybrid signature with a classical and a post-quantum key) | 17 (API level 37) | No |
-| v4 and v4.1 (separate `.idsig` file) | 11 (API level 30), v4.1: 13 (API level 33) | Yes |
+| v4 (separate `.idsig` file) | 11 (API level 30) | Yes |
+| v4.1 (certificate rotation in the `.idsig` file) | 13 (API level 33) | No |
 | Source stamp | - | No, existing stamps are removed |
 
 The scheme v4.2 adds hybrid signatures to the `.idsig` file. It is under development in the source code of `apksigner` but not part of a release yet, and not supported by Signing Server either.
@@ -106,16 +107,14 @@ The scheme v4.2 adds hybrid signatures to the `.idsig` file. It is under develop
 | Feature | `apksigner` options | Signing Server |
 |---|---|---|
 | RSA, ECDSA and DSA keys | `--ks`, `--key` | Yes, with the same algorithms. Keys in HSMs and remote keys can be used directly |
-| Certificate rotation | `--lineage`, `--next-signer` | Yes, through `AndroidRotation`. The lineage can be provided or is created automatically |
-| Start of the rotation | `--rotation-min-sdk-version` | Yes, API level 28 or 33 and higher |
+| Certificate rotation | `--lineage`, `--rotation-min-sdk-version`, `--rotation-targets-dev-release` | No. It needs access to the old private key, which is usually gone after renewing a certificate on hardware |
 | Alignment of native libraries | `--lib-page-alignment`, `--alignment-preserved` | Always 16 KB (the default of `apksigner`) |
 | Selection of the signature schemes | `--v1-signing-enabled` to `--v4-signing-enabled` | No, all are created |
 | Supported Android versions | `--min-sdk-version`, `--max-sdk-version` | No, the minimum is always read from the `AndroidManifest.xml` |
-| Different certificates for several ranges of Android versions | `--signer-for-min-sdk-version` | No, only one change from the oldest to the current certificate |
+| Different certificates for several ranges of Android versions | `--signer-for-min-sdk-version` | No |
 | Multiple independent signers | `--next-signer` without lineage | No |
 | Adding a signature to existing ones | `--append-signature` | No, existing signatures are always replaced |
 | Rejecting debuggable apps | `--debuggable-apk-permitted false` | No, they are signed (the default of `apksigner`) |
-| Rotation for preview versions of Android | `--rotation-targets-dev-release` | No |
 | Hybrid signatures | `--hybrid-signer-role`, `--hybrid-min-sdk-version` | No |
 | Source stamps | `--stamp-signer` | No |
 | fs-verity digests in v2 and v3 | `--verity-enabled` | No |
@@ -128,8 +127,7 @@ The scheme v4.2 adds hybrid signatures to the `.idsig` file. It is under develop
 | Command | Signing Server |
 |---|---|
 | `verify` | No. It is only detected whether a file has a signature. Every created signature is checked against the certificate |
-| `rotate` | Only as part of signing. The created lineage can't be exported |
-| `lineage` | No. To change what a previous certificate is still trusted for, provide a file created by `apksigner` as `LineageFile` |
+| `rotate`, `lineage` | No |
 
 ### Intended Differences
 

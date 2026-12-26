@@ -84,16 +84,6 @@ internal sealed class TestPki : IDisposable
         }
     }
 
-    /// <summary>
-    /// Issues a new certificate for the existing key.
-    /// </summary>
-    public X509Certificate2 Renew(X509Certificate2 certificate)
-    {
-        var key = certificate.GetRSAPrivateKey()!;
-        var request = new CertificateRequest(certificate.SubjectName, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        return Issue(request, "1.3.6.1.5.5.7.3.3").CopyWithPrivateKey(key);
-    }
-
     private X509Certificate2 IssueRsa(string subject, int keySize, string usage)
     {
         var key = RSA.Create(keySize);

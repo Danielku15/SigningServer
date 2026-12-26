@@ -6,7 +6,7 @@ using System.Security.Cryptography.X509Certificates;
 namespace SigningServer.Android.Apk;
 
 /// <summary>
-/// Creates and detects the APK Signing Block, which contains the signatures of the schemes v2, v3 and v3.1.
+/// Creates and detects the APK Signing Block, which contains the signatures of the schemes v2 and v3.
 /// </summary>
 /// <remarks>
 /// Follows the Android Open Source Project (https://android.googlesource.com/platform/tools/apksig),
@@ -25,28 +25,26 @@ internal static class ApkSigningBlock
     private const int IdV32 = 0x70e1c89f;
     private const int IdPadding = 0x42726577;
     private const int AttributeStrippingProtection = unchecked((int)0xbeeff00d);
-    private const int AttributeLineage = 0x3ba06f8c;
-    private const int AttributeRotationMinSdkVersion = 0x559f8b02;
+
+    // The range of API levels which use the v3 signature. The lower one is the version which introduced the signature
+    // algorithms, like apksigner does it.
+    private const int MinSdkVersion = 24;
+    private const int MaxSdkVersion = int.MaxValue;
 
     private static ReadOnlySpan<byte> Magic => "APK Sig Block 42"u8;
 
     /// <summary>
     /// Creates the block with the signatures of all schemes.
     /// </summary>
-    /// <param name="plan">The signers to use.</param>
+    /// <param name="key">The key to sign with.</param>
     /// <param name="getContentDigest">Provides the digest of the APK for a hash algorithm.</param>
-    public static byte[] Create(ApkSigningPlan plan, Func<HashAlgorithmName, byte[]> getContentDigest)
+    public static byte[] Create(ApkSignerKey key, Func<HashAlgorithmName, byte[]> getContentDigest)
     {
         var pairs = new ApkBlockWriter();
         void AddPair(int id, byte[] value) => pairs.Int64(4 + value.Length).Int32(id).Raw(value);
 
-        AddPair(IdV2, CreateV2(plan.Oldest, getContentDigest));
-        if (plan.V31 != null)
-        {
-            AddPair(IdV31, CreateV3(plan.V31, getContentDigest, null));
-        }
-
-        AddPair(IdV3, CreateV3(plan.V3, getContentDigest, plan.V31?.MinSdkVersion));
+        AddPair(IdV2, CreateV2(key, getContentDigest));
+        AddPair(IdV3, CreateV3(key, getContentDigest));
 
         var encodedPairs = pairs.ToArray();
         var padding = (Alignment - (8 + encodedPairs.Length + 8 + Magic.Length) % Alignment) % Alignment;
@@ -136,32 +134,19 @@ internal static class ApkSigningBlock
             .Prefixed(key.EncodedPublicKey));
     }
 
-    private static byte[] CreateV3(ApkVersionedSigner signer, Func<HashAlgorithmName, byte[]> getContentDigest,
-        int? rotationMinSdkVersion)
+    private static byte[] CreateV3(ApkSignerKey key, Func<HashAlgorithmName, byte[]> getContentDigest)
     {
-        var key = signer.Key;
         var signedData = new ApkBlockWriter()
             .Prefixed(w => WriteDigest(w, key, getContentDigest))
             .Prefixed(w => w.Prefixed(key.Certificate.RawData))
-            .Int32(signer.MinSdkVersion)
-            .Int32(signer.MaxSdkVersion)
-            .Prefixed(attributes =>
-            {
-                if (signer.Lineage != null)
-                {
-                    attributes.Prefixed(a => a.Int32(AttributeLineage).Raw(signer.Lineage.Encode()));
-                }
-
-                if (rotationMinSdkVersion != null)
-                {
-                    attributes.Prefixed(a => a.Int32(AttributeRotationMinSdkVersion).Int32(rotationMinSdkVersion.Value));
-                }
-            })
+            .Int32(MinSdkVersion)
+            .Int32(MaxSdkVersion)
+            .Int32(0)
             .ToArray();
         return WrapSigner(w => w
             .Prefixed(signedData)
-            .Int32(signer.MinSdkVersion)
-            .Int32(signer.MaxSdkVersion)
+            .Int32(MinSdkVersion)
+            .Int32(MaxSdkVersion)
             .Prefixed(s => WriteSignature(s, key, signedData))
             .Prefixed(key.EncodedPublicKey));
     }

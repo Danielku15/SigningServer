@@ -18,7 +18,4 @@
     <ProjectReference Include="..\SigningServer.ClientCore\SigningServer.ClientCore.csproj" />
     <ProjectReference Include="..\SigningServer.Signing\SigningServer.Signing.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <InternalsVisibleTo Include="SigningServer.Tests" />
-  </ItemGroup>
 </Project>

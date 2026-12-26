@@ -18,39 +18,30 @@ internal static class ApkSignatureV4
     private const int Version = 2;
     private const int HashAlgorithmSha256 = 1;
     private const byte Log2BlockSize = 12;
-    private const int IdV31 = 0x1b93ad61;
-    private const int MaxSigningInfosSize = 7168;
+    private const int MaxSigningInfoSize = 7168;
 
     /// <summary>
     /// Creates the content of the signature file.
     /// </summary>
     /// <param name="apk">The completely signed APK.</param>
-    /// <param name="plan">The signers used for the APK.</param>
+    /// <param name="key">The key used to sign the APK.</param>
     /// <param name="getContentDigest">Provides the digest used in the v3 signatures of the APK.</param>
     /// <param name="cancellationToken">A token to support cancellation.</param>
-    public static byte[] Create(SafeFileHandle apk, ApkSigningPlan plan, Func<HashAlgorithmName, byte[]> getContentDigest,
+    public static byte[] Create(SafeFileHandle apk, ApkSignerKey key, Func<HashAlgorithmName, byte[]> getContentDigest,
         CancellationToken cancellationToken)
     {
         var fileSize = System.IO.RandomAccess.GetLength(apk);
         var (tree, rootHash) = ApkContentDigest.ComputeVerityTree(apk, cancellationToken);
-        byte[] SigningInfo(ApkSignerKey key) => CreateSigningInfo(key, getContentDigest(key.Algorithm.HashAlgorithm), fileSize, rootHash);
-
-        var signingInfos = new ApkBlockWriter().Raw(SigningInfo(plan.V3.Key));
-        if (plan.V31 != null)
+        var signingInfo = CreateSigningInfo(key, getContentDigest(key.Algorithm.HashAlgorithm), fileSize, rootHash);
+        if (signingInfo.Length > MaxSigningInfoSize)
         {
-            signingInfos.Int32(IdV31).Prefixed(SigningInfo(plan.V31.Key));
-        }
-
-        var encodedSigningInfos = signingInfos.ToArray();
-        if (encodedSigningInfos.Length > MaxSigningInfosSize)
-        {
-            throw new NotSupportedException("The certificates are too large for an APK Signature Scheme v4 signature");
+            throw new NotSupportedException("The certificate is too large for an APK Signature Scheme v4 signature");
         }
 
         return new ApkBlockWriter()
             .Int32(Version)
             .Prefixed(w => WriteHashingInfo(w, rootHash))
-            .Prefixed(encodedSigningInfos)
+            .Prefixed(signingInfo)
             .Prefixed(tree)
             .ToArray();
     }

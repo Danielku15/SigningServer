@@ -19,7 +19,7 @@ formats can be signed.
 * Cabinet Files (.cab)
 * PowerShell Scripts (.ps1, *.psm1)
 * Raw Signature Blobs (e.g. for manual verification via OpenSSL)
-* Android APKs (.apk, Signature Schemes v1, v2, v3, v3.1, v4, see the [comparison with apksigner](jarsigner-and-apksigner.md#comparison-with-apksigner))
+* Android APKs (.apk, Signature Schemes v1, v2, v3, v4, see the [comparison with apksigner](jarsigner-and-apksigner.md#comparison-with-apksigner))
 * Android Bundles (.aab)
 * Java Archives (.jar)
 * NuGet Packages (.nupkg)
@@ -77,11 +77,6 @@ it might be required to unlock the token via PIN, this is handled by the softwar
 #### Azure KeyVault
 
 Use certificates stored in Azure KeyVault for signing. Simply configure the KeyVault, Certificate and access credentials to use them.
-
-### Certificate Renewal for Android
-
-The same certificate can be used for all file formats. Android rejects updates of installed apps after the certificate was renewed,
-unless the previous certificate confirms the new one. Add the previous certificates to `AndroidRotation` to keep APKs updatable.
 
 ## (Thin) Signing Client
 

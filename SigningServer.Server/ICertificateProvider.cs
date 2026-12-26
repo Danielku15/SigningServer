@@ -13,13 +13,6 @@ public interface ICertificateAccessor
 {
     public CertificateAccessCredentials Credentials { get; }
     public string CertificateName { get; }
-
-    /// <summary>
-    /// The Android rotation settings of the certificate. The previous certificates in there are not necessarily
-    /// the ones to sign with, use the ones provided by <see cref="UseCertificate"/> instead.
-    /// </summary>
-    public AndroidRotationConfiguration? AndroidRotation { get; }
-
     ValueTask<CertificateConfiguration> UseCertificate();
 }
 

@@ -13,7 +13,7 @@ using SigningServer.Core;
 namespace SigningServer.Android;
 
 /// <summary>
-/// Signs Android apps with the APK Signature Schemes v1, v2, v3, v3.1 and v4 like the <c>apksigner</c> tool.
+/// Signs Android apps with the APK Signature Schemes v1, v2, v3 and v4 like the <c>apksigner</c> tool.
 /// </summary>
 /// <remarks>https://source.android.com/docs/security/features/apksigning</remarks>
 public class AndroidApkSigningTool : ISigningTool
@@ -64,8 +64,8 @@ public class AndroidApkSigningTool : ISigningTool
                 var manifestEntry = input.Entries.FirstOrDefault(e => e.Name == AndroidManifest.EntryName) ??
                                     throw new InvalidDataException($"The APK has no {AndroidManifest.EntryName}");
                 var minSdkVersion = AndroidManifest.GetMinSdkVersion(input.ReadContent(manifestEntry, AndroidManifest.MaxSize));
-                var plan = await CreatePlanAsync(signFileRequest, minSdkVersion);
-                await SignAsync(input, outputFileName, outputSignatureFileName, plan, minSdkVersion, cancellationToken);
+                var key = new ApkSignerKey(await signFileRequest.Certificate.Value, await signFileRequest.PrivateKey.Value);
+                await SignAsync(input, outputFileName, outputSignatureFileName, key, minSdkVersion, cancellationToken);
             }
 
             return new SignFileResponse(successResult, string.Empty,
@@ -91,36 +91,12 @@ public class AndroidApkSigningTool : ISigningTool
                                     input.Entries.Any(e => JarSignature.IsSignatureBlock(e.Name)));
     }
 
-    private static async Task<ApkSigningPlan> CreatePlanAsync(SignFileRequest request, int minSdkVersion)
-    {
-        var signer = new ApkSignerKey(await request.Certificate.Value, await request.PrivateKey.Value);
-        if (request.AndroidRotation is not { } rotation)
-        {
-            return ApkSigningPlan.Create(signer);
-        }
-
-        if (rotation.PreviousSigners.Count == 0)
-        {
-            // Without them the devices would reject the app as update.
-            throw new InvalidOperationException("The previous certificates of the rotation are missing");
-        }
-
-        var previousSigners = new List<ApkSignerKey>();
-        foreach (var previous in rotation.PreviousSigners)
-        {
-            previousSigners.Add(new ApkSignerKey(await previous.Certificate.Value, await previous.PrivateKey.Value));
-        }
-
-        var lineage = string.IsNullOrEmpty(rotation.LineageFile) ? null : SigningCertificateLineage.ReadFile(rotation.LineageFile);
-        return ApkSigningPlan.Create(signer, previousSigners, lineage, rotation.MinSdkVersion, minSdkVersion);
-    }
-
     private static async Task SignAsync(ZipReader input, string outputFileName, string outputSignatureFileName,
-        ApkSigningPlan plan, int minSdkVersion, CancellationToken cancellationToken)
+        ApkSignerKey key, int minSdkVersion, CancellationToken cancellationToken)
     {
         await using var output = new FileStream(outputFileName, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
         var writer = new ZipWriter(output);
-        await WriteEntriesAsync(input, writer, plan.Oldest, minSdkVersion, cancellationToken);
+        await WriteEntriesAsync(input, writer, key, minSdkVersion, cancellationToken);
 
         writer.WriteRaw(new byte[(ApkSigningBlock.Alignment - writer.Position % ApkSigningBlock.Alignment) % ApkSigningBlock.Alignment]);
         await output.FlushAsync(cancellationToken);
@@ -147,14 +123,14 @@ public class AndroidApkSigningTool : ISigningTool
             return digest;
         }
 
-        var signingBlock = ApkSigningBlock.Create(plan, GetContentDigest);
+        var signingBlock = ApkSigningBlock.Create(key, GetContentDigest);
         writer.WriteRaw(signingBlock);
         writer.WriteRaw(directory);
         writer.WriteRaw(EncodeEnd(signingBlockOffset + signingBlock.Length));
         await output.FlushAsync(cancellationToken);
 
         await File.WriteAllBytesAsync(outputSignatureFileName,
-            ApkSignatureV4.Create(output.SafeFileHandle, plan, GetContentDigest, cancellationToken), cancellationToken);
+            ApkSignatureV4.Create(output.SafeFileHandle, key, GetContentDigest, cancellationToken), cancellationToken);
     }
 
     /// <summary>

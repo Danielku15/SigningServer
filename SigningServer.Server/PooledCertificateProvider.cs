@@ -2,6 +2,7 @@
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using SigningServer.Server.Configuration;
@@ -118,10 +119,15 @@ public class PooledCertificateProvider : ICertificateProvider
         return new PooledCertificateAccessor(
             credentials!,
             baseConfiguration.DisplayName,
-            baseConfiguration.AndroidRotation,
             new Lazy<ValueTask<CertificateConfiguration>>(() => GetWorkingFromPoolAsync(pool))
         );
     }
+
+    private static readonly byte[] SignTestSha2Hash = ((Func<byte[]>)(() =>
+    {
+        using var sha = SHA256.Create();
+        return sha.ComputeHash(Encoding.UTF8.GetBytes("SignTest"));
+    }))();
 
     private bool _hasNoWorkingCertificates;
 
@@ -140,7 +146,21 @@ public class PooledCertificateProvider : ICertificateProvider
         {
             try
             {
-                cert.VerifyPrivateKey();
+                switch (cert.PrivateKey)
+                {
+                    case DSA dsa:
+                        dsa.CreateSignature(SignTestSha2Hash);
+                        break;
+                    case ECDsa ecdsa:
+                        ecdsa.SignHash(SignTestSha2Hash);
+                        break;
+                    case RSA rsa:
+                        rsa.SignHash(SignTestSha2Hash, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                        break;
+                    default:
+                        throw new ArgumentOutOfRangeException();
+                }
+
                 certFunctional = true;
                 break;
             }
@@ -215,29 +235,21 @@ public class PooledCertificateProvider : ICertificateProvider
         {
             _logger.LogInformation(e, "Error during disposing of PrivateKey");
         }
-
-        foreach (var previous in certificateConfiguration.AndroidRotation?.PreviousCertificates ?? [])
-        {
-            Destroy(previous);
-        }
     }
 
     private class PooledCertificateAccessor : ICertificateAccessor
     {
         public CertificateAccessCredentials Credentials { get; }
         public string CertificateName { get; }
-        public AndroidRotationConfiguration? AndroidRotation { get; }
         public Lazy<ValueTask<CertificateConfiguration>> Configuration { get; }
 
         public PooledCertificateAccessor(
             CertificateAccessCredentials credentials,
             string certificateName,
-            AndroidRotationConfiguration? androidRotation,
             Lazy<ValueTask<CertificateConfiguration>> configuration)
         {
             Credentials = credentials;
             CertificateName = certificateName;
-            AndroidRotation = androidRotation;
             Configuration = configuration;
         }
 

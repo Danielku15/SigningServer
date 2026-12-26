@@ -2,99 +2,96 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Security.Cryptography.Xml;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
-using SigningServer.ClickOnce.MsBuild;
+using SigningServer.Authenticode.Signatures;
+using SigningServer.Authenticode.Timestamps;
 using SigningServer.Core;
 
 namespace SigningServer.ClickOnce;
 
-public class ClickOnceSigningTool : ISigningTool
+/// <summary>
+/// Signs deployment and application manifests of ClickOnce.
+/// </summary>
+public class ClickOnceSigningTool(ILogger<ClickOnceSigningTool> logger) : ISigningTool
 {
-    private static readonly HashSet<string> ClickOnceSupportedExtension =
-        new(StringComparer.InvariantCultureIgnoreCase) { ".application", ".manifest" };
+    private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase) { ".application", ".manifest" };
 
-    private static readonly string[] ClickOnceSupportedHashAlgorithms = { "SHA256" };
-
-    private readonly ILogger<ClickOnceSigningTool> _logger;
-
+    /// <inheritdoc />
     public string FormatName => "Microsoft ClickOnce";
 
-    public ClickOnceSigningTool(ILogger<ClickOnceSigningTool> logger)
-    {
-        _logger = logger;
-    }
+    /// <inheritdoc />
+    public IReadOnlyList<string> SupportedFileExtensions => SupportedExtensions.ToArray();
 
-    public bool IsFileSupported(string fileName)
-    {
-        return ClickOnceSupportedExtension.Contains(Path.GetExtension(fileName));
-    }
+    /// <inheritdoc />
+    public IReadOnlyList<string> SupportedHashAlgorithms => ["SHA256"];
 
-    public async ValueTask<SignFileResponse> SignFileAsync(SignFileRequest signFileRequest,
-        CancellationToken cancellationToken)
-    {
-        var successResult = SignFileResponseStatus.FileSigned;
+    /// <inheritdoc />
+    public bool IsFileSupported(string fileName) => SupportedExtensions.Contains(Path.GetExtension(fileName));
 
-        if (await IsFileSignedAsync(signFileRequest.InputFilePath, cancellationToken))
-        {
-            if (signFileRequest.OverwriteSignature)
-            {
-                UnsignFile(signFileRequest.InputFilePath);
-                successResult = SignFileResponseStatus.FileResigned;
-            }
-            else
-            {
-                return SignFileResponse.FileAlreadySignedError;
-            }
-        }
-
-        SecurityUtilities.SignFile(await signFileRequest.Certificate.Value, await signFileRequest.PrivateKey.Value,
-            signFileRequest.TimestampServer, signFileRequest.InputFilePath);
-        return new SignFileResponse(
-            successResult,
-            string.Empty,
-            new[] { new SignFileResponseFileInfo(signFileRequest.OriginalFileName, signFileRequest.InputFilePath) });
-    }
-
-
+    /// <inheritdoc />
     public ValueTask<bool> IsFileSignedAsync(string inputFileName, CancellationToken cancellationToken)
     {
         try
         {
-            var xml = XDocument.Parse(File.ReadAllText(inputFileName), LoadOptions.PreserveWhitespace);
-            if (xml.Root == null)
-            {
-                return ValueTask.FromResult(false);
-            }
-
-            if (xml.Root.Elements().Any(e => e.Name.LocalName == "Signature"))
-            {
-                return ValueTask.FromResult(true);
-            }
+            var manifest = ManifestFile.Load(inputFileName);
+            return ValueTask.FromResult(manifest.DocumentElement!["Signature", SignedXml.XmlDsigNamespaceUrl] != null);
         }
-        catch (Exception e)
+        catch (InvalidDataException e)
         {
-            _logger.LogError(e, "Could not load Click Once Application");
+            logger.LogError(e, "Could not load ClickOnce manifest {File}", inputFileName);
             return ValueTask.FromResult(false);
         }
-
-        return ValueTask.FromResult(false);
-    }
-
-    public void UnsignFile(string inputFileName)
-    {
-        var xml = XDocument.Parse(File.ReadAllText(inputFileName), LoadOptions.PreserveWhitespace);
-        xml.Root?.Elements()
-            .Where(e => e.Name.LocalName is "publisherIdentity" or "Signature")
-            .Remove();
-
-        File.WriteAllText(inputFileName, xml.ToString(SaveOptions.DisableFormatting));
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> SupportedFileExtensions => ClickOnceSupportedExtension.ToArray();
+    public async ValueTask<SignFileResponse> SignFileAsync(SignFileRequest signFileRequest, CancellationToken cancellationToken)
+    {
+        var path = signFileRequest.InputFilePath;
+        var isSigned = await IsFileSignedAsync(path, cancellationToken);
+        if (isSigned && !signFileRequest.OverwriteSignature)
+        {
+            return SignFileResponse.FileAlreadySignedError;
+        }
 
-    public IReadOnlyList<string> SupportedHashAlgorithms => ClickOnceSupportedHashAlgorithms;
+        try
+        {
+            var certificate = await signFileRequest.Certificate.Value;
+            if (await signFileRequest.PrivateKey.Value is not RSA privateKey)
+            {
+                throw new NotSupportedException("ClickOnce manifests can only be signed with RSA certificates");
+            }
+
+            var manifest = ManifestFile.Load(path);
+            var signer = new ManifestSigner(certificate, privateKey, CertificateChain.GetIssuers(certificate, logger))
+            {
+                TimestampServer = TimestampServer.Create(signFileRequest.TimestampServer, HashAlgorithmName.SHA256)
+            };
+            await signer.SignAsync(manifest, cancellationToken);
+            manifest.Save(path);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e, "Signing of {File} failed", path);
+            return new SignFileResponse(SignFileResponseStatus.FileNotSignedError, e.Message, null);
+        }
+
+        return new SignFileResponse(
+            isSigned ? SignFileResponseStatus.FileResigned : SignFileResponseStatus.FileSigned,
+            string.Empty,
+            [new SignFileResponseFileInfo(signFileRequest.OriginalFileName, path)]);
+    }
+
+    /// <summary>
+    /// Removes the signature of the file, if there is one.
+    /// </summary>
+    public void UnsignFile(string inputFileName)
+    {
+        var manifest = ManifestFile.Load(inputFileName);
+        ManifestSigner.RemoveSignature(manifest);
+        manifest.Save(inputFileName);
+    }
 }

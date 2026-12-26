@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -45,8 +44,6 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
     [
         HashAlgorithmName.SHA1, HashAlgorithmName.MD5, HashAlgorithmName.SHA256, HashAlgorithmName.SHA384, HashAlgorithmName.SHA512
     ];
-
-    private static readonly HttpClient TimestampClient = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     /// <inheritdoc />
     public string FormatName => "Windows Authenticode";
@@ -127,23 +124,8 @@ public class AuthenticodeSigningTool(ILogger<AuthenticodeSigningTool> logger) : 
         return new AuthenticodeSigner(certificate, privateKey, hashAlgorithm)
         {
             AdditionalCertificates = CertificateChain.GetIssuers(certificate, logger),
-            TimestampServer = CreateTimestampServer(request.TimestampServer, hashAlgorithm)
+            TimestampServer = TimestampServer.Create(request.TimestampServer, hashAlgorithm)
         };
-    }
-
-    /// <summary>
-    /// The older protocol is used for SHA-1 signatures, because systems which need them might not know RFC 3161.
-    /// </summary>
-    private static ITimestampServer? CreateTimestampServer(string? address, HashAlgorithmName hashAlgorithm)
-    {
-        if (string.IsNullOrWhiteSpace(address))
-        {
-            return null;
-        }
-
-        return hashAlgorithm == HashAlgorithmName.SHA1
-            ? new AuthenticodeTimestampServer(TimestampClient, new Uri(address))
-            : new Rfc3161TimestampServer(TimestampClient, new Uri(address));
     }
 
     private static IAuthenticodeFormat GetFormat(string fileName) => Formats[Path.GetExtension(fileName)];

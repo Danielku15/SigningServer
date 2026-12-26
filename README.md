@@ -245,8 +245,8 @@ It is ported for the Signing Server for proper integration with the certificates
 
 ### SigningServer.ClickOnce
 
-The code for ClickOnce signing is based on the MsBuild Source Code. Due to some limitations
-on the original libraries, we had to adopt the source code. 
+Signs ClickOnce manifests as described in [Docs/authenticode/clickonce.md](Docs/authenticode/clickonce.md). The structure of the signatures
+follows the source code of MSBuild.
 
 > The MIT License (MIT)
 > 

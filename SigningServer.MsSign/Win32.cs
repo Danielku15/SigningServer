@@ -1,12 +1,9 @@
 ﻿using System;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 // ReSharper disable FieldCanBeMadeReadOnly.Global
 // ReSharper disable InconsistentNaming
 // ReSharper disable MemberCanBePrivate.Global
-
-[assembly: InternalsVisibleTo("SigningServer.ClickOnce")]
 
 namespace SigningServer.MsSign;
 
@@ -14,8 +11,6 @@ internal static class Win32
 {
     public const uint SIGN_CALLBACK_UNDOCUMENTED = 0x400;
 
-    public const string OID_OIWSEC_SHA1 = "1.3.14.3.2.26";
-    public const string OID_RSA_MD5 = "1.2.840.113549.2.5";
     public const string OID_OIWSEC_SHA256 = "2.16.840.1.101.3.4.2.1";
     public const string OID_OIWSEC_SHA384 = "2.16.840.1.101.3.4.2.2";
     public const string OID_OIWSEC_SHA512 = "2.16.840.1.101.3.4.2.3";
@@ -43,8 +38,6 @@ internal static class Win32
     public const uint ALG_SID_SHA_384 = 13;
     public const uint ALG_SID_SHA_512 = 14;
 
-    public const uint CALG_SHA1 = ALG_CLASS_HASH | ALG_TYPE_ANY | ALG_SID_SHA1;
-    public const uint CALG_MD5 = ALG_CLASS_HASH | ALG_TYPE_ANY | ALG_SID_MD5;
     public const uint CALG_SHA_256 = ALG_CLASS_HASH | ALG_TYPE_ANY | ALG_SID_SHA_256;
     public const uint CALG_SHA_384 = ALG_CLASS_HASH | ALG_TYPE_ANY | ALG_SID_SHA_384;
     public const uint CALG_SHA_512 = ALG_CLASS_HASH | ALG_TYPE_ANY | ALG_SID_SHA_512;
@@ -146,26 +139,6 @@ internal static class Win32
     public static extern int SignerFreeSignerContext(
         [In] /*PSIGNER_CONTEXT*/ IntPtr pSignerContext
     );
-
-    [DllImport("mssign32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern int SignerTimeStamp(
-        [In] /*PSIGNER_SUBJECT_INFO*/ IntPtr pSubjectInfo,
-        [In] string pwszHttpTimeStamp,
-        [In, Optional] /*PCRYPT_ATTRIBUTES*/ IntPtr psRequest,
-        [In, Optional] IntPtr pSipData
-    );
-
-    [DllImport("mssign32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern int SignerTimeStampEx2(
-        [In] uint dwFlags,
-        [In] /*PSIGNER_SUBJECT_INFO*/ IntPtr pSubjectInfo,
-        [In] string pwszHttpTimeStamp,
-        [In, MarshalAs(UnmanagedType.LPStr)] string dwAlgId,
-        [In, Optional] /*PCRYPT_ATTRIBUTES*/ IntPtr psRequest,
-        [In, Optional] IntPtr pSipData,
-        [Out] /*PPSIGNER_CONTEXT*/IntPtr ppSignerContext
-    );
-
 
     public enum WinVerifyTrustResult : uint
     {
@@ -287,97 +260,4 @@ internal static class Win32
     }
 
     public const int NTE_BAD_KEY = unchecked((int)0x80090003);
-    public const int TRUST_E_SUBJECT_FORM_UNKNOWN = unchecked((int)0x800B0003);
-    public const int TRUST_E_BAD_DIGEST = unchecked((int)0x80096010);
-    public const uint LOAD_LIBRARY_AS_DATAFILE = 0x00000002;
-    public const string szOID_OIWSEC_sha1 = "1.3.14.3.2.26";
-    public const string szOID_NIST_sha256 = "2.16.840.1.101.3.4.2.1";
-
-    [DllImport("Kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern int SetDllDirectoryW(string? strPathName);
-
-    [DllImport("Kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern IntPtr LoadLibraryExW(string strFileName, IntPtr hFile, uint ulFlags);
-
-    [DllImport("Kernel32.dll", SetLastError = true)]
-    public static extern bool FreeLibrary(IntPtr hModule);
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    internal struct CRYPT_DATA_BLOB
-    {
-        internal uint cbData;
-        internal IntPtr pbData;
-    }
-
-    [DllImport("clr.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    public static extern int _AxlPublicKeyBlobToPublicKeyToken(
-        [In] ref CRYPT_DATA_BLOB pCspPublicKeyBlob,
-        [In, Out] ref IntPtr ppwszPublicKeyToken);
-
-
-    [DllImport("clr.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    public static extern int _AxlGetIssuerPublicKeyHash(
-        [In] IntPtr pCertContext,
-        [In, Out] ref IntPtr ppwszPublicKeyHash);
-
-    [DllImport("clr.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    public static extern int CertTimestampAuthenticodeLicense(
-        [In] ref CRYPT_DATA_BLOB pSignedLicenseBlob,
-        [In] string pwszTimestampURI,
-        [In, Out] ref CRYPT_DATA_BLOB pTimestampSignatureBlob);
-
-    [DllImport("Kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool HeapFree(
-        [In] IntPtr hHeap,
-        [In] uint dwFlags,
-        [In] IntPtr lpMem);
-
-    [DllImport("Kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    public static extern IntPtr GetProcessHeap();
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct CRYPT_TIMESTAMP_PARA
-    {
-        public IntPtr pszTSAPolicyId;
-        public bool fRequestCerts;
-        public CRYPTOAPI_BLOB Nonce;
-        public int cExtension;
-        public IntPtr rgExtension;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct CRYPT_TIMESTAMP_CONTEXT
-    {
-        public uint cbEncoded;
-        public IntPtr pbEncoded;
-        public IntPtr pTimeStamp;
-    }
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [DllImport("crypt32.dll", CallingConvention = CallingConvention.Winapi)]
-    public static extern void CryptMemFree(IntPtr pv);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [DllImport("crypt32.dll", CallingConvention = CallingConvention.Winapi, SetLastError = true)]
-    public static extern bool CertFreeCertificateContext(IntPtr pCertContext);
-        
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [DllImport("crypt32.dll", CallingConvention = CallingConvention.Winapi, SetLastError = true)]
-    public static extern bool CertCloseStore(IntPtr pCertContext, int dwFlags);
-        
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [DllImport("crypt32.dll", CallingConvention = CallingConvention.Winapi, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool CryptRetrieveTimeStamp(
-        [In] [MarshalAs(UnmanagedType.LPWStr)] string wszUrl,
-        [In] uint dwRetrievalFlags,
-        [In] int dwTimeout,
-        [In] [MarshalAs(UnmanagedType.LPStr)] string pszHashId,
-        [In, Out] ref CRYPT_TIMESTAMP_PARA pPara,
-        [In] byte[] pbData,
-        [In] int cbData,
-        [In, Out] ref IntPtr ppTsContext,
-        [In, Out] ref IntPtr ppTsSigner,
-        [In, Out] ref IntPtr phStore);
 }

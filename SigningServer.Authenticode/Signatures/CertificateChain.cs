@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace SigningServer.Authenticode.Signatures;
 
-internal static class CertificateChain
+public static class CertificateChain
 {
     /// <summary>
     /// Gets the issuers of the certificate up to and including the root, as far as they are known to the system or can be downloaded.

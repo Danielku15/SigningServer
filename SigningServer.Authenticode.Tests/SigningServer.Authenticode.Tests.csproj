@@ -12,9 +12,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SigningServer.Authenticode\SigningServer.Authenticode.csproj" />
+    <ProjectReference Include="..\SigningServer.ClickOnce\SigningServer.ClickOnce.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\SigningServer.Tests\TestFiles\**\*.exe;..\SigningServer.Tests\TestFiles\**\*.dll;..\SigningServer.Tests\TestFiles\**\*.sys;..\SigningServer.Tests\TestFiles\**\*.arx;..\SigningServer.Tests\TestFiles\**\*.cat;..\SigningServer.Tests\TestFiles\**\*.cab;..\SigningServer.Tests\TestFiles\**\*.msi;..\SigningServer.Tests\TestFiles\**\*.appx"
+    <None Include="..\SigningServer.Tests\TestFiles\**\*.exe;..\SigningServer.Tests\TestFiles\**\*.dll;..\SigningServer.Tests\TestFiles\**\*.sys;..\SigningServer.Tests\TestFiles\**\*.arx;..\SigningServer.Tests\TestFiles\**\*.cat;..\SigningServer.Tests\TestFiles\**\*.cab;..\SigningServer.Tests\TestFiles\**\*.msi;..\SigningServer.Tests\TestFiles\**\*.appx;..\SigningServer.Tests\TestFiles\**\*.application;..\SigningServer.Tests\TestFiles\**\*.manifest"
           LinkBase="TestFiles" CopyToOutputDirectory="PreserveNewest" />
     <None Update="AuthenticodeTimestamp.der" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

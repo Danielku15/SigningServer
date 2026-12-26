@@ -1,6 +1,6 @@
 # Where the knowledge in the code comes from
 
-Every format rule in `SigningServer.Authenticode` and a public source for it. Purpose: show that nothing in the code depends on confidential information.
+Every format rule in `SigningServer.Authenticode` and `SigningServer.ClickOnce`, and a public source for it. Purpose: show that nothing in the code depends on confidential information.
 
 - **M**: Microsoft document, SDK header or openly licensed Microsoft/.NET code, or a standard (RFC, ITU, ECMA, W3C, PKWARE)
 - **P**: not documented by Microsoft, but publicly known: visible in any file signed with Microsoft's tools and published by independent projects
@@ -8,7 +8,7 @@ Every format rule in `SigningServer.Authenticode` and a public source for it. Pu
 
 This is a statement about the *knowledge*, not about how the code was developed: the original DLLs were analysed as well.
 Links are pinned. This table is the index; the full description of each rule with all its sources is in the specification:
-[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md), [cabinet](cabinet.md), [installer](installer.md), [powershell](powershell.md), [app-package](app-package.md).
+[signature](signature.md), [timestamp](timestamp.md), [pe](pe.md), [catalog](catalog.md), [cabinet](cabinet.md), [installer](installer.md), [powershell](powershell.md), [app-package](app-package.md), [clickonce](clickonce.md).
 
 Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8ea6f52106845d7/src/` (MIT) ·
 **FCS** `github.com/Genbox/FastCodeSign/blob/c2e4aacb35ef0f53c64b4cd82b88a2d4dd937d82/Src/` (MIT) ·
@@ -108,5 +108,13 @@ Pinned bases: **ARC** `github.com/dotnet/arcade/blob/1b0bf138e804a844e1bfb062f8e
 | `CatalogBuilder` | One SHA-1 and one SHA-256 member per file, sorted by bytes, only the latter with indirect data | M | ARC `Microsoft.DotNet.Build.Tasks.FileCatalog/CatalogBuilder.cs#L112-L131`, `CatalogMemberEncoder.cs` |
 | same | Member info `80 00` and flags `03 02 05 A0` for PE | P, M | published MakeCat catalog `wineyes.cat` in ebourg/jsign with its definition file; flag bits in AUTHPE |
 | same | Name, flags 0x10010001, UTF-16 value with NUL | M, P | [MakeCat](https://learn.microsoft.com/en-us/windows/win32/seccrypto/makecat) (flags); WINE `wintrust/tests/asn.c#L892` (encoding) |
+
+## ClickOnce
+
+| Code | Rule | Class | Source |
+|---|---|---|---|
+| `ManifestSigner` | Both signatures, license, reversed digest | M | [MS-OSCO] 2.3, 2.4; dotnet/msbuild `src/Tasks/ManifestUtil/mansign2.cs` |
+| `StrongName.GetPublicKeyToken` | Last 8 bytes of SHA-1, reversed | M | ECMA-335 II.6.3; [MS-OSCO] 2.5.2.1 |
+| `StrongName.GetKeyHash` | SHA-1 of the public key bits | M | [MS-OSCO] 2.1.2.3.6; recomputed from its example in 3 |
 
 No rule in the code is known only from the DLLs.

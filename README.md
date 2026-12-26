@@ -10,7 +10,7 @@ using the shipped client any other client can ask the central server to sign the
 
 # Features
 
-See the [Features](Docs/features.md) document for a detailed list of features.
+See the [Features](Docs/features.md) document for a detailed list of features and [Tests](Docs/testing.md) for how they are tested.
 
 ## Versioning
 Unless stated differently in the release notes, we use [Semantic Versioning](https://semver.org/).

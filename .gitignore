@@ -631,6 +631,7 @@ FodyWeavers.xsd
 *.cab
 *.msi
 *.msix
+!SigningServer.Authenticode.Tests/Compatibility/TestFiles/*.msix
 *.msm
 *.msp
 

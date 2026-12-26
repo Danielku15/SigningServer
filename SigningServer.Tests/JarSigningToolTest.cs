@@ -22,8 +22,8 @@ public class JarSigningToolTest : UnitTestBase
     public async Task IsFileSigned_UnsignedFile_Jar_ReturnsFalse()
     {
         var signingTool = new JarSigningTool();
-        File.Exists("TestFiles/unsigned/unsigned.jar").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/unsigned.jar", CancellationToken.None)).Should()
+        File.Exists("TestFiles/unsigned/Unsigned.jar").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/Unsigned.jar", CancellationToken.None)).Should()
             .BeFalse();
     }
 
@@ -31,36 +31,36 @@ public class JarSigningToolTest : UnitTestBase
     public async Task IsFileSigned_SignedFile_Jar_ReturnsTrue()
     {
         var signingTool = new JarSigningTool();
-        File.Exists("TestFiles/signed/signed.jar").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/signed/signed.jar", CancellationToken.None)).Should().BeTrue();
+        File.Exists("TestFiles/signed/Signed.jar").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/signed/Signed.jar", CancellationToken.None)).Should().BeTrue();
     }
 
     [Test]
     [DeploymentItem("TestFiles", "SignFile_Works")]
     public async Task SignFile_Unsigned_Jar_Works()
     {
-        await CanSignAsync(new JarSigningTool(), "SignFile_Works/unsigned/unsigned.jar");
+        await CanSignAsync(new JarSigningTool(), "SignFile_Works/unsigned/Unsigned.jar");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "NoResign_Fails")]
     public async Task SignFile_Signed_Jar_NoResign_Fails()
     {
-        await CannotResignAsync(new JarSigningTool(), "NoResign_Fails/signed/signed.jar");
+        await CannotResignAsync(new JarSigningTool(), "NoResign_Fails/signed/Signed.jar");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "Resign_Works")]
     public async Task SignFile_Signed_Jar_Resign_Works()
     {
-        await CanResignAsync(new JarSigningTool(), "Resign_Works/signed/signed.jar");
+        await CanResignAsync(new JarSigningTool(), "Resign_Works/signed/Signed.jar");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "Jar_Verifies")]
     public async Task SignFile_Jar_Verifies()
     {
-        var (result, _) = await TestWithVerifyAsync("Jar_Verifies/unsigned/unsigned.jar");
+        var (result, _) = await TestWithVerifyAsync("Jar_Verifies/unsigned/Unsigned.jar");
         if (!result.IsVerified())
         {
             Assert.Fail(string.Join(Environment.NewLine, result.GetAllErrors()));
@@ -72,16 +72,16 @@ public class JarSigningToolTest : UnitTestBase
         result.IsVerifiedUsingV4Scheme().Should().BeFalse();
     }
 
-    [TestCase("unsigned.jar", "SHA1", DigestAlgorithm.SHA1_CASE)]
-    [TestCase("unsigned.jar", "SHA256", DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned.jar", "Invalid", DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned.jar", null, DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned.jar", "", DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned.aab", "SHA1", DigestAlgorithm.SHA1_CASE)]
-    [TestCase("unsigned.aab", "SHA256", DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned.aab", "Invalid", DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned.aab", null, DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned.aab", "", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned.jar", "SHA1", DigestAlgorithm.SHA1_CASE)]
+    [TestCase("Unsigned.jar", "SHA256", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned.jar", "Invalid", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned.jar", null, DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned.jar", "", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned.aab", "SHA1", DigestAlgorithm.SHA1_CASE)]
+    [TestCase("Unsigned.aab", "SHA256", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned.aab", "Invalid", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned.aab", null, DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned.aab", "", DigestAlgorithm.SHA256_CASE)]
     [DeploymentItem("TestFiles", "Jar_Verifies")]
     public async Task SignFile_RespectsHashAlgorithm(string inputFile, string? hashAlgorithm,
         int expectedDigestAlgorithmCase)
@@ -156,8 +156,8 @@ public class JarSigningToolTest : UnitTestBase
     public async Task IsFileSigned_UnsignedFile_Aab_ReturnsFalse()
     {
         var signingTool = new JarSigningTool();
-        File.Exists("TestFiles/unsigned/unsigned.aab").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/unsigned.aab", CancellationToken.None)).Should()
+        File.Exists("TestFiles/unsigned/Unsigned.aab").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/Unsigned.aab", CancellationToken.None)).Should()
             .BeFalse();
     }
 
@@ -165,36 +165,36 @@ public class JarSigningToolTest : UnitTestBase
     public async Task IsFileSigned_SignedFile_Aab_ReturnsTrue()
     {
         var signingTool = new JarSigningTool();
-        File.Exists("TestFiles/signed/signed.aab").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/signed/signed.aab", CancellationToken.None)).Should().BeTrue();
+        File.Exists("TestFiles/signed/Signed.aab").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/signed/Signed.aab", CancellationToken.None)).Should().BeTrue();
     }
 
     [Test]
     [DeploymentItem("TestFiles", "SignFile_Works")]
     public async Task SignFile_Unsigned_Aab_Works()
     {
-        await CanSignAsync(new JarSigningTool(), "SignFile_Works/unsigned/unsigned.aab");
+        await CanSignAsync(new JarSigningTool(), "SignFile_Works/unsigned/Unsigned.aab");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "NoResign_Fails")]
     public async Task SignFile_Signed_Aab_NoResign_Fails()
     {
-        await CannotResignAsync(new JarSigningTool(), "NoResign_Fails/signed/signed.aab");
+        await CannotResignAsync(new JarSigningTool(), "NoResign_Fails/signed/Signed.aab");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "Resign_Works")]
     public async Task SignFile_Signed_Aab_Resign_Works()
     {
-        await CanResignAsync(new JarSigningTool(), "Resign_Works/signed/signed.aab");
+        await CanResignAsync(new JarSigningTool(), "Resign_Works/signed/Signed.aab");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "Aab_Verifies")]
     public async Task SignFile_Aab_Verifies()
     {
-        var (result, _) = await TestWithVerifyAsync("Aab_Verifies/unsigned/unsigned.aab");
+        var (result, _) = await TestWithVerifyAsync("Aab_Verifies/unsigned/Unsigned.aab");
         if (!result.IsVerified())
         {
             Assert.Fail(string.Join(Environment.NewLine, result.GetAllErrors()));

@@ -1,14 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Formats.Asn1;
 using System.Net;
 using System.Net.Http;
-using System.Security.Cryptography;
-using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using SigningServer.Testing;
 
 namespace SigningServer.Authenticode.Tests;
 
@@ -43,59 +40,6 @@ internal sealed class TestTimestampAuthority : HttpMessageHandler
             return answer();
         }
 
-        body = ModifyRequest(body);
-        return Ok(request.Content.Headers.ContentType!.MediaType == "application/timestamp-query"
-            ? AnswerRfc3161(body)
-            : AnswerAuthenticode(body));
-    }
-
-    private byte[] AnswerRfc3161(byte[] body)
-    {
-        Rfc3161TimestampRequest.TryDecode(body, out var request, out _);
-        var info = new Rfc3161TimestampTokenInfo(new Oid("1.3.6.1.4.1.99999.1"), request!.HashAlgorithmId,
-            request.GetMessageHash(), new byte[] { 1 }, DateTimeOffset.UtcNow, nonce: request.GetNonce());
-
-        var signingCertificate = new AsnWriter(AsnEncodingRules.DER);
-        using (signingCertificate.PushSequence())
-        using (signingCertificate.PushSequence())
-        using (signingCertificate.PushSequence())
-        {
-            signingCertificate.WriteOctetString(SHA256.HashData(Certificate.RawData));
-        }
-
-        var token = Sign(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()),
-            new AsnEncodedData("1.2.840.113549.1.9.16.2.47", signingCertificate.Encode()));
-        var response = new AsnWriter(AsnEncodingRules.DER);
-        using (response.PushSequence())
-        {
-            using (response.PushSequence())
-            {
-                response.WriteInteger(0);
-            }
-
-            response.WriteEncodedValue(token);
-        }
-
-        return response.Encode();
-    }
-
-    private byte[] AnswerAuthenticode(byte[] body)
-    {
-        var request = new AsnReader(Convert.FromBase64String(Encoding.ASCII.GetString(body)), AsnEncodingRules.DER).ReadSequence();
-        request.ReadObjectIdentifier();
-        var content = request.ReadSequence();
-        content.ReadObjectIdentifier();
-        var signature = content.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0)).ReadOctetString();
-        var answer = Sign(new ContentInfo(signature), new Pkcs9SigningTime(DateTime.UtcNow));
-        return Encoding.ASCII.GetBytes(Convert.ToBase64String(answer, Base64FormattingOptions.InsertLineBreaks) + "\n\0");
-    }
-
-    private byte[] Sign(ContentInfo content, AsnEncodedData attribute)
-    {
-        var signedData = new SignedCms(content);
-        var signer = new CmsSigner(Certificate) { IncludeOption = X509IncludeOption.EndCertOnly };
-        signer.SignedAttributes.Add(attribute);
-        signedData.ComputeSignature(signer);
-        return signedData.Encode();
+        return Ok(new TimestampAuthority(Certificate).Answer(request.Content.Headers.ContentType!.MediaType, ModifyRequest(body)));
     }
 }

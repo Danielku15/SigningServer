@@ -1,6 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
     <TargetFramework>net9.0-windows</TargetFramework>
+    <!-- NUnit would skip all tests on other systems. The server only has this target because of the Windows service. -->
+    <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>
     <SelfContained>false</SelfContained>
     <RootNamespace>SigningServer.Test</RootNamespace>
 	  <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
@@ -10,6 +12,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\SigningServer.Client\SigningServer.Client.csproj" />
 		<ProjectReference Include="..\SigningServer.Server\SigningServer.Server.csproj" />
+		<ProjectReference Include="..\SigningServer.Testing\SigningServer.Testing.csproj" />
 		<ProjectReference Include="..\SigningServer.StandaloneClient\SigningServer.StandaloneClient.csproj" />
 	</ItemGroup>
 	<ItemGroup>

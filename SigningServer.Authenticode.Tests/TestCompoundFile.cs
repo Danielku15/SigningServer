@@ -62,7 +62,8 @@ internal sealed record TestCompoundFile(string Name, byte[]? Content = null)
         using var file = new MemoryStream();
         using var writer = new BinaryWriter(file);
         writer.Write([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, .. new byte[16]]);
-        writer.Write([0x3E, 0, (byte)(sectorSize == 512 ? 3 : 4), 0, 0xFE, 0xFF, (byte)(sectorSize == 512 ? 9 : 12), 0, 6, 0, .. new byte[10]]);
+        writer.Write([0x3E, 0, (byte)(sectorSize == 512 ? 3 : 4), 0, 0xFE, 0xFF, (byte)(sectorSize == 512 ? 9 : 12), 0, 6, 0, .. new byte[6]]);
+        writer.Write(sectorSize == 512 ? 0 : (int)(fatStart - directoryStart)); // number of directory sectors, only used in version 4
         writer.Write(fatSectors);
         writer.Write(directoryStart);
         writer.Write(0);

@@ -28,8 +28,7 @@ public class DeploymentItemAttribute : Attribute, IApplyToContext
 
     void IApplyToContext.ApplyToContext(NUnit.Framework.Internal.TestExecutionContext context)
     {
-        // Escape input-path to correct back-slashes for Windows
-        var filePath = _path.Replace("/", "\\");
+        var filePath = _path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
 
         // Look up where we are right now
         var environmentDir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);

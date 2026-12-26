@@ -181,6 +181,16 @@ public class CertificateConfiguration
                     throw new InvalidConfigurationException("Cannot clone private key");
             }
         }
+        else if (Certificate != null && PrivateKey != null)
+        {
+            configuration.Certificate = X509CertificateLoader.LoadCertificate(Certificate.RawData);
+            configuration.PrivateKey = PrivateKey switch
+            {
+                RSA rsa => RSA.Create(rsa.ExportParameters(true)),
+                ECDsa ecdsa => ECDsa.Create(ecdsa.ExportParameters(true)),
+                _ => throw new InvalidConfigurationException("Cannot clone private key")
+            };
+        }
         else
         {
             throw new InvalidConfigurationException("Cannot load certificate");

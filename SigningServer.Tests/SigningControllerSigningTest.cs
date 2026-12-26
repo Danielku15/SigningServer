@@ -111,7 +111,7 @@ public class SigningControllerSigningTest : UnitTestBase
 
         var testData =
             new MemoryStream(
-                await File.ReadAllBytesAsync(Path.Combine(ExecutionDirectory, "TestFiles/unsigned/unsigned.exe")));
+                await File.ReadAllBytesAsync(Path.Combine(ExecutionDirectory, "TestFiles/unsigned/Unsigned.exe")));
         var request = new SignFileRequestDto
         {
             FileToSign = new FormFile(testData, 0, testData.Length, "FileToSign", "unsigned.exe")
@@ -137,7 +137,7 @@ public class SigningControllerSigningTest : UnitTestBase
 
         var testData =
             new MemoryStream(
-                await File.ReadAllBytesAsync(Path.Combine(ExecutionDirectory, "TestFiles/unsigned/unsigned.exe")));
+                await File.ReadAllBytesAsync(Path.Combine(ExecutionDirectory, "TestFiles/unsigned/Unsigned.exe")));
         var request = new SignFileRequestDto
         {
             FileToSign = new FormFile(testData, 0, testData.Length, "FileToSign", "unsigned.exe")
@@ -156,7 +156,7 @@ public class SigningControllerSigningTest : UnitTestBase
 
         var testData =
             new MemoryStream(
-                await File.ReadAllBytesAsync(Path.Combine(ExecutionDirectory, "TestFiles/unsigned/unsigned.exe")));
+                await File.ReadAllBytesAsync(Path.Combine(ExecutionDirectory, "TestFiles/unsigned/Unsigned.exe")));
         var request = new SignFileRequestDto
         {
             FileToSign = new FormFile(testData, 0, testData.Length, "FileToSign", "unsigned.exe")

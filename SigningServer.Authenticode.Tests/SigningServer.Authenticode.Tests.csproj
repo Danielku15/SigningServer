@@ -4,6 +4,7 @@
     <IsPublishable>false</IsPublishable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.NetCore" Version="1.9.0" />
     <PackageReference Include="FluentAssertions" Version="[7.1.0]" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="NUnit" Version="4.3.2" />
@@ -11,12 +12,14 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.23" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\SigningServer.Testing\SigningServer.Testing.csproj" />
     <ProjectReference Include="..\SigningServer.Authenticode\SigningServer.Authenticode.csproj" />
     <ProjectReference Include="..\SigningServer.ClickOnce\SigningServer.ClickOnce.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\SigningServer.Tests\TestFiles\**\*.exe;..\SigningServer.Tests\TestFiles\**\*.dll;..\SigningServer.Tests\TestFiles\**\*.sys;..\SigningServer.Tests\TestFiles\**\*.arx;..\SigningServer.Tests\TestFiles\**\*.cat;..\SigningServer.Tests\TestFiles\**\*.cab;..\SigningServer.Tests\TestFiles\**\*.msi;..\SigningServer.Tests\TestFiles\**\*.appx;..\SigningServer.Tests\TestFiles\**\*.emsix;..\SigningServer.Tests\TestFiles\**\*.emsixbundle;..\SigningServer.Tests\TestFiles\**\*.application;..\SigningServer.Tests\TestFiles\**\*.manifest"
           LinkBase="TestFiles" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Compatibility\Certificates\*;Compatibility\TestFiles\*;Compatibility\WindowsBaseline.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="AuthenticodeTimestamp.der" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

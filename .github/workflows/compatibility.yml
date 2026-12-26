@@ -1,0 +1,38 @@
+name: Compatibility
+# Finds changes from outside: updates of Windows and of public timestamp servers.
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Signatures on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9'
+      - run: dotnet test SigningServer.Authenticode.Tests --configuration=Release --logger:"console;verbosity=normal"
+      - name: Archive Differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Differences ${{ matrix.os }}
+          path: SigningServer.Authenticode.Tests/bin/Release/net9.0/Differences/**
+          if-no-files-found: ignore
+
+  timestamp-servers:
+    name: Public timestamp servers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9'
+      - run: dotnet test SigningServer.Tests --configuration=Release --filter "TestCategory=PublicTimestampServer" --logger:"console;verbosity=normal"

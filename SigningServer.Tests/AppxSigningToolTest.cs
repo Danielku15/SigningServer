@@ -17,8 +17,8 @@ public class AppxSigningToolTest : UnitTestBase
     public async Task IsFileSigned_UnsignedFile_ReturnsFalse()
     {
         var signingTool = CreateSignTool();
-        File.Exists("TestFiles/unsigned/unsigned.appx").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/unsigned.appx", CancellationToken.None)).Should()
+        File.Exists("TestFiles/unsigned/Unsigned.appx").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/Unsigned.appx", CancellationToken.None)).Should()
             .BeFalse();
     }
 
@@ -31,8 +31,8 @@ public class AppxSigningToolTest : UnitTestBase
     public async Task IsFileSigned_SignedFile_ReturnsTrue()
     {
         var signingTool = CreateSignTool();
-        File.Exists("TestFiles/signed/signed.appx").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/signed/signed.appx", CancellationToken.None)).Should().BeTrue();
+        File.Exists("TestFiles/signed/Signed.appx").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/signed/Signed.appx", CancellationToken.None)).Should().BeTrue();
     }
 
     [Test]
@@ -40,7 +40,7 @@ public class AppxSigningToolTest : UnitTestBase
     public async Task SignFile_Unsigned_Works()
     {
         var signingTool = CreateSignTool();
-        await CanSignAsync(signingTool, "SignFile_Works/unsigned/unsigned.appx");
+        await CanSignAsync(signingTool, "SignFile_Works/unsigned/Unsigned.appx");
     }
 
     [Test]
@@ -71,7 +71,7 @@ public class AppxSigningToolTest : UnitTestBase
     public async Task SignFile_Signed_NoResign_Fails()
     {
         var signingTool = CreateSignTool();
-        await CannotResignAsync(signingTool, "NoResign_Fails/signed/signed.appx");
+        await CannotResignAsync(signingTool, "NoResign_Fails/signed/Signed.appx");
     }
 
     [Test]
@@ -79,7 +79,7 @@ public class AppxSigningToolTest : UnitTestBase
     public async Task SignFile_Signed_Resign_Works()
     {
         var signingTool = CreateSignTool();
-        var fileName = "NoResign_Works/signed/signed.appx";
+        var fileName = "NoResign_Works/signed/Signed.appx";
         signingTool.IsFileSupported(fileName).Should().BeTrue();
         var request = new SignFileRequest(
             fileName,

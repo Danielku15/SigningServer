@@ -17,8 +17,8 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Application_IsFileSigned_UnsignedFile_ReturnsFalse_Application()
     {
         var signingTool = CreateSignTool();
-        File.Exists("TestFiles/unsigned/unsigned.application").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/unsigned.application", CancellationToken.None))
+        File.Exists("TestFiles/unsigned/Unsigned.application").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/Unsigned.application", CancellationToken.None))
             .Should().BeFalse();
     }
 
@@ -31,8 +31,8 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Application_IsFileSigned_SignedFile_ReturnsTrue_Application()
     {
         var signingTool = CreateSignTool();
-        File.Exists("TestFiles/signed/signed.application").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/signed/signed.application", CancellationToken.None)).Should()
+        File.Exists("TestFiles/signed/Signed.application").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/signed/Signed.application", CancellationToken.None)).Should()
             .BeTrue();
     }
 
@@ -42,10 +42,10 @@ public class ClickOnceSigningToolTest : UnitTestBase
     {
         var signingTool = CreateSignTool();
         {
-            (await signingTool.IsFileSignedAsync("Unsign_Works/signed/signed.application", CancellationToken.None))
+            (await signingTool.IsFileSignedAsync("Unsign_Works/signed/Signed.application", CancellationToken.None))
                 .Should().BeTrue();
-            signingTool.UnsignFile("Unsign_Works/signed/signed.application");
-            (await signingTool.IsFileSignedAsync("Unsign_Works/signed/signed.application", CancellationToken.None))
+            signingTool.UnsignFile("Unsign_Works/signed/Signed.application");
+            (await signingTool.IsFileSignedAsync("Unsign_Works/signed/Signed.application", CancellationToken.None))
                 .Should().BeFalse();
         }
     }
@@ -55,7 +55,7 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Application_SignFile_Unsigned_Works_Application()
     {
         var signingTool = CreateSignTool();
-        await CanSignAsync(signingTool, "SignFile_Works/unsigned/unsigned.application");
+        await CanSignAsync(signingTool, "SignFile_Works/unsigned/Unsigned.application");
     }
 
     [Test]
@@ -63,7 +63,7 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Application_SignFile_Signed_NoResign_Fails_Application()
     {
         var signingTool = CreateSignTool();
-        await CannotResignAsync(signingTool, "NoResign_Fails/signed/signed.application");
+        await CannotResignAsync(signingTool, "NoResign_Fails/signed/Signed.application");
     }
 
     [Test]
@@ -71,7 +71,7 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Application_SignFile_Signed_Resign_Works_Application()
     {
         var signingTool = CreateSignTool();
-        await CanResignAsync(signingTool, "Resign_Works/signed/signed.application");
+        await CanResignAsync(signingTool, "Resign_Works/signed/Signed.application");
     }
 
     #endregion
@@ -82,8 +82,8 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Manifest_IsFileSigned_UnsignedFile_ReturnsFalse_Manifest()
     {
         var signingTool = CreateSignTool();
-        File.Exists("TestFiles/unsigned/unsigned.exe.manifest").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/unsigned.exe.manifest", CancellationToken.None))
+        File.Exists("TestFiles/unsigned/Unsigned.exe.manifest").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/Unsigned.exe.manifest", CancellationToken.None))
             .Should().BeFalse();
     }
 
@@ -91,8 +91,8 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Manifest_IsFileSigned_SignedFile_ReturnsTrue_Manifest()
     {
         var signingTool = CreateSignTool();
-        File.Exists("TestFiles/signed/signed.exe.manifest").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/signed/signed.exe.manifest", CancellationToken.None)).Should()
+        File.Exists("TestFiles/signed/Signed.exe.manifest").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/signed/Signed.exe.manifest", CancellationToken.None)).Should()
             .BeTrue();
     }
 
@@ -102,10 +102,10 @@ public class ClickOnceSigningToolTest : UnitTestBase
     {
         var signingTool = CreateSignTool();
         {
-            (await signingTool.IsFileSignedAsync("Unsign_Works/signed/signed.exe.manifest", CancellationToken.None))
+            (await signingTool.IsFileSignedAsync("Unsign_Works/signed/Signed.exe.manifest", CancellationToken.None))
                 .Should().BeTrue();
-            signingTool.UnsignFile("Unsign_Works/signed/signed.exe.manifest");
-            (await signingTool.IsFileSignedAsync("Unsign_Works/signed/signed.exe.manifest", CancellationToken.None))
+            signingTool.UnsignFile("Unsign_Works/signed/Signed.exe.manifest");
+            (await signingTool.IsFileSignedAsync("Unsign_Works/signed/Signed.exe.manifest", CancellationToken.None))
                 .Should().BeFalse();
         }
     }
@@ -115,7 +115,7 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Manifest_SignFile_Unsigned_Works_Manifest()
     {
         var signingTool = CreateSignTool();
-        await CanSignAsync(signingTool, "SignFile_Works/unsigned/unsigned.exe.manifest");
+        await CanSignAsync(signingTool, "SignFile_Works/unsigned/Unsigned.exe.manifest");
     }
 
 
@@ -124,7 +124,7 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Manifest_SignFile_Signed_NoResign_Fails_Manifest()
     {
         var signingTool = CreateSignTool();
-        await CannotResignAsync(signingTool, "NoResign_Fails/signed/signed.exe.manifest");
+        await CannotResignAsync(signingTool, "NoResign_Fails/signed/Signed.exe.manifest");
     }
 
 
@@ -133,7 +133,7 @@ public class ClickOnceSigningToolTest : UnitTestBase
     public async Task Manifest_SignFile_Signed_Resign_Works_Manifest()
     {
         var signingTool = CreateSignTool();
-        await CanResignAsync(signingTool, "Resign_Fails/signed/signed.exe.manifest");
+        await CanResignAsync(signingTool, "Resign_Fails/signed/Signed.exe.manifest");
     }
 
     #endregion

@@ -20,8 +20,8 @@ public class AndroidApkSigningToolTest : UnitTestBase
     public async Task IsFileSigned_UnsignedFile_ReturnsFalse()
     {
         var signingTool = new AndroidApkSigningTool();
-        File.Exists("TestFiles/unsigned/unsigned-aligned.apk").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/unsigned-aligned.apk", CancellationToken.None))
+        File.Exists("TestFiles/unsigned/Unsigned-aligned.apk").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/Unsigned-aligned.apk", CancellationToken.None))
             .Should().BeFalse();
     }
 
@@ -29,8 +29,8 @@ public class AndroidApkSigningToolTest : UnitTestBase
     public async Task IsFileSigned_SignedFile_ReturnsTrue()
     {
         var signingTool = new AndroidApkSigningTool();
-        File.Exists("TestFiles/signed/signed-aligned.apk").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/signed/signed-aligned.apk", CancellationToken.None)).Should()
+        File.Exists("TestFiles/signed/Signed-aligned.apk").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/signed/Signed-aligned.apk", CancellationToken.None)).Should()
             .BeTrue();
     }
 
@@ -38,49 +38,49 @@ public class AndroidApkSigningToolTest : UnitTestBase
     [DeploymentItem("TestFiles", "SignFile_Works")]
     public async Task SignFile_Unsigned_ApkAligned_Works()
     {
-        await CanSignAsync(new AndroidApkSigningTool(), "SignFile_Works/unsigned/unsigned-aligned.apk");
+        await CanSignAsync(new AndroidApkSigningTool(), "SignFile_Works/unsigned/Unsigned-aligned.apk");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "SignFile_Works")]
     public async Task SignFile_Unsigned_ApkUnaligned_Works()
     {
-        await CanSignAsync(new AndroidApkSigningTool(), "SignFile_Works/unsigned/unsigned-unaligned.apk");
+        await CanSignAsync(new AndroidApkSigningTool(), "SignFile_Works/unsigned/Unsigned-unaligned.apk");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "NoResign_Fails")]
     public async Task SignFile_Signed_ApkUnaligned_NoResign_Fails()
     {
-        await CannotResignAsync(new AndroidApkSigningTool(), "NoResign_Fails/signed/signed-unaligned.apk");
+        await CannotResignAsync(new AndroidApkSigningTool(), "NoResign_Fails/signed/Signed-unaligned.apk");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "NoResign_Fails")]
     public async Task SignFile_Signed_ApkAligned_NoResign_Fails()
     {
-        await CannotResignAsync(new AndroidApkSigningTool(), "NoResign_Fails/signed/signed-aligned.apk");
+        await CannotResignAsync(new AndroidApkSigningTool(), "NoResign_Fails/signed/Signed-aligned.apk");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "Resign_Works")]
     public async Task SignFile_Signed_ApkAligned_Resign_Works()
     {
-        await CanResignAsync(new AndroidApkSigningTool(), "Resign_Works/signed/signed-aligned.apk");
+        await CanResignAsync(new AndroidApkSigningTool(), "Resign_Works/signed/Signed-aligned.apk");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "Resign_Works")]
     public async Task SignFile_Signed_ApkUnaligned_Resign_Works()
     {
-        await CannotResignAsync(new AndroidApkSigningTool(), "Resign_Works/signed/signed-unaligned.apk");
+        await CannotResignAsync(new AndroidApkSigningTool(), "Resign_Works/signed/Signed-unaligned.apk");
     }
 
     [Test]
     [DeploymentItem("TestFiles", "ApkAligned_Verifies")]
     public async Task SignFile_ApkAligned_Verifies()
     {
-        var (result, _) = await TestWithVerifyAsync("ApkAligned_Verifies/unsigned/unsigned-aligned.apk");
+        var (result, _) = await TestWithVerifyAsync("ApkAligned_Verifies/unsigned/Unsigned-aligned.apk");
         if (!result.IsVerified())
         {
             Assert.Fail(string.Join(Environment.NewLine, result.GetAllErrors()));
@@ -96,7 +96,7 @@ public class AndroidApkSigningToolTest : UnitTestBase
     [DeploymentItem("TestFiles", "ApkUnaligned_Verifies")]
     public async Task SignFile_ApkUnaligned_Verifies()
     {
-        var (result, _) = await TestWithVerifyAsync("ApkUnaligned_Verifies/unsigned/unsigned-unaligned.apk");
+        var (result, _) = await TestWithVerifyAsync("ApkUnaligned_Verifies/unsigned/Unsigned-unaligned.apk");
         if (!result.IsVerified())
         {
             Assert.Fail(string.Join(Environment.NewLine, result.GetAllErrors()));
@@ -108,16 +108,16 @@ public class AndroidApkSigningToolTest : UnitTestBase
         result.IsVerifiedUsingV4Scheme().Should().BeTrue();
     }
 
-    [TestCase("unsigned-unaligned.apk", "SHA-1", DigestAlgorithm.SHA1_CASE)]
-    [TestCase("unsigned-unaligned.apk", "SHA-256", DigestAlgorithm.SHA1_CASE)]
-    [TestCase("unsigned-unaligned.apk", "Automatic", DigestAlgorithm.SHA1_CASE)]
-    [TestCase("unsigned-unaligned.apk", "Invalid", DigestAlgorithm.SHA1_CASE)]
-    [TestCase("unsigned-unaligned.apk", null, DigestAlgorithm.SHA1_CASE)]
-    [TestCase("unsigned-unaligned-minsdk-24.apk", "SHA-1", DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned-unaligned-minsdk-24.apk", "SHA-256", DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned-unaligned-minsdk-24.apk", "Automatic", DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned-unaligned-minsdk-24.apk", "Invalid", DigestAlgorithm.SHA256_CASE)]
-    [TestCase("unsigned-unaligned-minsdk-24.apk", null, DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned-unaligned.apk", "SHA-1", DigestAlgorithm.SHA1_CASE)]
+    [TestCase("Unsigned-unaligned.apk", "SHA-256", DigestAlgorithm.SHA1_CASE)]
+    [TestCase("Unsigned-unaligned.apk", "Automatic", DigestAlgorithm.SHA1_CASE)]
+    [TestCase("Unsigned-unaligned.apk", "Invalid", DigestAlgorithm.SHA1_CASE)]
+    [TestCase("Unsigned-unaligned.apk", null, DigestAlgorithm.SHA1_CASE)]
+    [TestCase("Unsigned-unaligned-minsdk-24.apk", "SHA-1", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned-unaligned-minsdk-24.apk", "SHA-256", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned-unaligned-minsdk-24.apk", "Automatic", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned-unaligned-minsdk-24.apk", "Invalid", DigestAlgorithm.SHA256_CASE)]
+    [TestCase("Unsigned-unaligned-minsdk-24.apk", null, DigestAlgorithm.SHA256_CASE)]
     [DeploymentItem("TestFiles", "ApkIgnores")]
     public async Task SignFile_Ignores_HashAlgorithm(string inputFile, string? hashAlgorithm, int expectedDigestAlgorithmCase)
     {

@@ -1,10 +1,12 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using SigningServer.Authenticode;
+using SigningServer.Testing.Windows;
 
 namespace SigningServer.Test;
 
@@ -19,7 +21,11 @@ public class EncryptedAppPackageSigningToolTest(string extension) : UnitTestBase
     /// </summary>
     protected override ValueTask CustomFileSignVerificationAsync(string outputFilePath)
     {
-        WinTrust.ShouldHaveValidSignature(outputFilePath);
+        if (OperatingSystem.IsWindows())
+        {
+            WindowsTrust.HasValidSignature(outputFilePath).Should().BeTrue("Windows has to accept the signature");
+        }
+
         return ValueTask.CompletedTask;
     }
 
@@ -51,5 +57,5 @@ public class EncryptedAppPackageSigningToolTest(string extension) : UnitTestBase
         await CanResignAsync(_signingTool, GetFile("Encrypted_Resign_Works", "signed"));
     }
 
-    private string GetFile(string folder, string kind) => Path.Combine(ExecutionDirectory, folder, kind, $"{kind}.{extension}");
+    private string GetFile(string folder, string kind) => Path.Combine(ExecutionDirectory, folder, kind, $"{char.ToUpperInvariant(kind[0])}{kind[1..]}.{extension}");
 }

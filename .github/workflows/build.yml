@@ -7,8 +7,37 @@ on:
   pull_request:
 
 jobs:
+  # On Windows, the files signed by SigningServer are compared with files signed by Windows itself. The other systems compare with recorded results (Docs/testing.md).
+  test:
+    name: Test on ${{ matrix.os }} (${{ matrix.configuration }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, ubuntu-24.04, macos-latest]
+        configuration: [Release]
+        include:
+          - os: windows-2025
+            configuration: Debug
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9'
+      - run: dotnet build SigningServer.sln --configuration=${{ matrix.configuration }}
+      - run: dotnet test SigningServer.sln --no-build --configuration=${{ matrix.configuration }} --logger:"console;verbosity=normal" --logger:trx --results-directory TestResults
+      - name: Archive Test Results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestResults ${{ matrix.os }} ${{ matrix.configuration }}
+          path: |
+            TestResults/**/*.trx
+            SigningServer.Authenticode.Tests/bin/${{ matrix.configuration }}/net9.0/Differences/**
+          if-no-files-found: ignore
+
   build:
-    name: Build and Test
+    name: Build
     runs-on: windows-latest
     strategy:
         matrix: 
@@ -19,7 +48,6 @@ jobs:
         with:
           dotnet-version: '9'
       - run: dotnet build SigningServer.sln --configuration=${{ matrix.configuration }} -p:BuildNumber=${{ github.run_number }} -p:VersionSuffix=build.${{ github.run_number }}
-      - run: dotnet test SigningServer.sln --configuration=${{ matrix.configuration }} --logger:"console;verbosity=detailed"
       - run: dotnet publish SigningServer.sln --configuration=${{ matrix.configuration }} -p:BuildNumber=${{ github.run_number }} -p:VersionSuffix=build.${{ github.run_number }}      
       - run: dotnet pack SigningServer.sln --configuration=${{ matrix.configuration }}
       - name: Archive Server Artifacts

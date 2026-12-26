@@ -1,0 +1,4 @@
+# These files are signed as text. Windows and the recorded signatures expect CR LF.
+SigningServer.Tests/TestFiles/**/*.ps1 text eol=crlf
+SigningServer.Tests/TestFiles/**/*.application text eol=crlf
+SigningServer.Tests/TestFiles/**/*.manifest text eol=crlf

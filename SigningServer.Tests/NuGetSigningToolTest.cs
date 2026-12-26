@@ -18,12 +18,17 @@ namespace SigningServer.Test;
 
 public class NuGetSigningToolTest : UnitTestBase
 {
+    /// <summary>
+    /// NuGet only accepts timestamps from servers which the system trusts, so the local one cannot be used. See <see cref="PublicTimestampServerTest"/>.
+    /// </summary>
+    protected override string ToolTimestampServer => "";
+
     [Test]
     public async Task IsFileSigned_UnsignedFile_ReturnsFalse()
     {
         var signingTool = CreateSignTool();
-        File.Exists("TestFiles/unsigned/unsigned.nupkg").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/unsigned.nupkg", CancellationToken.None)).Should()
+        File.Exists("TestFiles/unsigned/Unsigned.nupkg").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/unsigned/Unsigned.nupkg", CancellationToken.None)).Should()
             .BeFalse();
     }
 
@@ -74,8 +79,8 @@ public class NuGetSigningToolTest : UnitTestBase
     public async Task IsFileSigned_SignedFile_ReturnsTrue()
     {
         var signingTool = CreateSignTool();
-        File.Exists("TestFiles/signed/signed.nupkg").Should().BeTrue();
-        (await signingTool.IsFileSignedAsync("TestFiles/signed/signed.nupkg", CancellationToken.None)).Should()
+        File.Exists("TestFiles/signed/Signed.nupkg").Should().BeTrue();
+        (await signingTool.IsFileSignedAsync("TestFiles/signed/Signed.nupkg", CancellationToken.None)).Should()
             .BeTrue();
     }
 
@@ -84,7 +89,7 @@ public class NuGetSigningToolTest : UnitTestBase
     public async Task SignFile_Unsigned_Works()
     {
         var signingTool = CreateSignTool();
-        await CanSignAsync(signingTool, "SignFile_Works/unsigned/unsigned.nupkg");
+        await CanSignAsync(signingTool, "SignFile_Works/unsigned/Unsigned.nupkg");
     }
 
 
@@ -93,7 +98,7 @@ public class NuGetSigningToolTest : UnitTestBase
     public async Task SignFile_Signed_NoResign_Fails()
     {
         var signingTool = CreateSignTool();
-        await CannotResignAsync(signingTool, "NoResign_Fails/signed/signed.nupkg");
+        await CannotResignAsync(signingTool, "NoResign_Fails/signed/Signed.nupkg");
     }
 
     [Test]
@@ -101,6 +106,6 @@ public class NuGetSigningToolTest : UnitTestBase
     public async Task SignFile_Signed_Resign_Works()
     {
         var signingTool = CreateSignTool();
-        await CanResignAsync(signingTool, "Resign_Works/signed/signed.nupkg");
+        await CanResignAsync(signingTool, "Resign_Works/signed/Signed.nupkg");
     }
 }

@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
+using NUnit.Framework;
 using SigningServer.Core;
 
 namespace SigningServer.Test;
@@ -10,16 +12,23 @@ namespace SigningServer.Test;
 public class UnitTestBase
 {
     internal static readonly string ExecutionDirectory = AppDomain.CurrentDomain.BaseDirectory;
-    protected const string TimestampServer = "http://timestamp.globalsign.com/tsa/r6advanced1";
-    protected const string Sha1TimestampServer = "http://timestamp.sectigo.com";
+    protected static string TimestampServer => AssemblyEvents.TimestampServer.Address;
+
+    /// <summary>
+    /// The timestamp server for tests which sign files directly with a signing tool. Empty for signatures without timestamp.
+    /// </summary>
+    protected virtual string ToolTimestampServer => TimestampServer;
+
+    protected static string Sha1TimestampServer => AssemblyEvents.TimestampServer.Address;
 
     protected async Task CanSignAsync(ISigningTool signingTool, string fileName, string? hashAlgorithm = null)
     {
         signingTool.IsFileSupported(fileName).Should().BeTrue();
+        RequireSignaturesWith(hashAlgorithm);
 
         var timestampServer = "SHA1".Equals(hashAlgorithm, StringComparison.OrdinalIgnoreCase)
             ? Sha1TimestampServer
-            : TimestampServer;
+            : ToolTimestampServer;
 
         var request = new SignFileRequest(
             fileName,
@@ -40,6 +49,22 @@ public class UnitTestBase
         response.ResultFiles.Count.Should().BeGreaterThan(0);
     }
 
+    /// <summary>
+    /// Ignores the current test if the crypto policy of the system forbids signatures with the algorithm. Some Linux distributions do not allow SHA-1.
+    /// </summary>
+    protected static void RequireSignaturesWith(string? hashAlgorithm)
+    {
+        using var key = RSA.Create(2048);
+        try
+        {
+            key.SignData([], new HashAlgorithmName(hashAlgorithm ?? "SHA256"), RSASignaturePadding.Pkcs1);
+        }
+        catch (CryptographicException)
+        {
+            Assert.Ignore($"{hashAlgorithm} signatures are disabled by the crypto policy of this system");
+        }
+    }
+
     protected virtual ValueTask CustomFileSignVerificationAsync(string outputFilePath)
     {
         return ValueTask.CompletedTask;
@@ -50,6 +75,11 @@ public class UnitTestBase
 
     protected void EnsureSignature(string fileName, string hashAlgorithmOid)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var signerInfo = CertificateHelper.GetDigitalCertificate(fileName);
         signerInfo.Should().NotBeNull();
         signerInfo.SignerInfos.Count.Should().Be(1);
@@ -66,7 +96,7 @@ public class UnitTestBase
             AssemblyEvents.Certificate,
             AssemblyEvents.PrivateKey,
             string.Empty,
-            TimestampServer,
+            ToolTimestampServer,
             null,
             true
         );
@@ -88,7 +118,7 @@ public class UnitTestBase
             AssemblyEvents.Certificate,
             AssemblyEvents.PrivateKey,
             string.Empty,
-            TimestampServer,
+            ToolTimestampServer,
             null, 
             false
         );

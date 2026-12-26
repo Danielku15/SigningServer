@@ -36,9 +36,14 @@ public sealed class Rfc3161TimestampServer(HttpClient client, Uri address) : Htt
         SystemFailure = 1 << 25
     }
 
+    /// <summary>
+    /// Whether requests contain a random number, which protects against repeated answers. Windows does not send one.
+    /// </summary>
+    internal bool UseNonce { get; init; } = true;
+
     private protected override async Task<Timestamp> RequestAsync(byte[] signature, HashAlgorithmName hashAlgorithm, CancellationToken cancellationToken)
     {
-        var request = Rfc3161TimestampRequest.CreateFromData(signature, hashAlgorithm, nonce: CreateNonce(), requestSignerCertificates: true);
+        var request = Rfc3161TimestampRequest.CreateFromData(signature, hashAlgorithm, nonce: UseNonce ? CreateNonce() : default(ReadOnlyMemory<byte>?), requestSignerCertificates: true);
         var response = await PostAsync("application/timestamp-query", request.Encode(), cancellationToken);
         var token = ReadToken(response);
         try
